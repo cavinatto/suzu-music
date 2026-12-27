@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://cavinatto.github.io/suzu-music/"><strong>Website</strong></a> ·
   <a href="#performance">Performance</a> ·
   <a href="#your-garden">Your garden</a> ·
   <a href="#features">Features</a> ·
