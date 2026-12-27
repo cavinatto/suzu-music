@@ -1,3 +1,5 @@
+<a id="readme-top"></a>
+
 <p align="center">
   <img src="images/banner.png" alt="Suzu Music, a light, quiet player for your Spotify playlists">
 </p>
@@ -129,4 +131,4 @@ The libraries it uses and their licenses are in [THIRD-PARTY.txt](THIRD-PARTY.tx
   <img src="images/quote.png" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo">
 </p>
 
-<p align="center">Made by <a href="https://github.com/cavinatto">Cavinato</a> · <a href="#readme">Back to the menu ↑</a></p>
+<p align="center">Made by <a href="https://github.com/cavinatto">Cavinato</a> · <a href="#readme-top">Back to the menu ↑</a></p>
