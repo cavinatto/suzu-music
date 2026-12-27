@@ -131,4 +131,6 @@ The libraries it uses and their licenses are in [THIRD-PARTY.txt](THIRD-PARTY.tx
   <img src="images/quote.png" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo">
 </p>
 
+<p align="center"><a href="https://slint.dev"><img src="images/made-with-slint.png" alt="Made with Slint" width="70"></a></p>
+
 <p align="center">Made by <a href="https://github.com/cavinatto">Cavinato</a> · <a href="#readme-top">Back to the menu ↑</a></p>
