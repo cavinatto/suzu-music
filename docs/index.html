@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Suzu Music</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A light, quiet Windows 11 player for your Spotify playlists.">
+<meta name="theme-color" content="#120C0E">
+<meta property="og:title" content="Suzu Music">
+<meta property="og:description" content="A light, quiet Windows 11 player for your Spotify playlists.">
+<meta property="og:image" content="https://cavinatto.github.io/suzu-music/card.png">
+<meta property="og:url" content="https://cavinatto.github.io/suzu-music/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="bell.svg" type="image/svg+xml">
+<link rel="preload" href="gelasio.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Gelasio;src:url(gelasio.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Shippori Mincho";src:url(mincho.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--base:#120C0E;--panel:#1E1417;--line:#4D323A;--text:#F4E9E6;--muted:#C4B2B2;--gold:#D9A441;--red:#D7263D}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--base);color:var(--text);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Georgia,Gelasio,serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,52px)}
+p{margin:0;max-width:62ch;text-wrap:pretty}
+a{color:var(--gold);text-underline-offset:.2em}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+.in{width:min(1240px,100% - clamp(32px,8vw,112px));margin-inline:auto}
+.get{display:inline-block;background:var(--gold);color:var(--base);font-weight:600;text-decoration:none;padding:14px 30px;border-radius:12px 28px 12px 28px}
+.get:hover{background:#E6B65C}
+.word{margin:0;display:flex;align-items:flex-end;gap:14px;justify-self:end}
+.word b{font:500 clamp(120px,19vw,270px)/1 "Shippori Mincho",serif;color:var(--text)}
+.word span{writing-mode:vertical-rl;color:var(--gold);font-size:16px;padding-bottom:.6em}
+.left{justify-self:start}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+
+<style>
+.month{height:270vh}
+.stage{position:sticky;top:0;height:100vh;height:100svh;min-height:560px;overflow:hidden}
+.moon{position:absolute;z-index:-1;left:calc(50% - 28px);top:50%;width:min(74%,58svh);aspect-ratio:1;border-radius:50%;background:#2B171D;translate:-50% 0}
+.line{position:absolute;right:0;top:12%;writing-mode:vertical-rl;margin:0;font:500 24px/1 "Shippori Mincho",serif;letter-spacing:.34em;color:var(--muted)}
+.top{position:absolute;z-index:2;inset:0 0 auto;padding-top:22px}
+.top div{display:flex;justify-content:flex-end;gap:28px}
+.top a{color:var(--muted);text-decoration:none;padding:8px 0}
+.top a:hover{color:var(--text)}
+.hello{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:24px}
+.hello h1{font-size:clamp(52px,7.4vw,104px);letter-spacing:-.01em;margin:22px 0 18px;margin-left:-.04em}
+.hello .bell{width:68px}
+.hello div>p:not(.line){font-size:clamp(18px,1.6vw,21px);max-width:34ch}
+.hello .get{margin:30px 0 14px}
+.hello small{display:block;font-size:15px;color:var(--muted)}
+.bloom{position:relative;z-index:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-right:56px}
+.bloom svg{width:100%;flex:1;min-height:0;overflow:visible}
+.days{display:flex;gap:clamp(3px,.55vw,8px);padding:12px 0 10px}
+.days i{width:clamp(4px,.55vw,7px);aspect-ratio:1;border-radius:50%;background:var(--line)}
+.days i.on{background:var(--gold)}
+.bloom output{font-family:Georgia,Gelasio,serif;font-size:19px;padding-bottom:30px;font-variant-numeric:tabular-nums}
+@media(max-width:680px){
+.hello{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:22px;padding-top:70px;text-align:center}
+.hello .bell{width:46px;margin-inline:auto}
+.hello h1{margin:12px 0 8px;font-size:clamp(44px,13vw,64px)}
+.hello div>p:not(.line){margin-inline:auto}
+.hello .get{margin:18px 0 8px}
+.top div{justify-content:center}
+.bloom output{padding-bottom:18px}
+.line{top:8%;right:2px;font-size:19px}
+.moon{width:min(78%,40svh);left:50%}
+.bloom{padding-right:0}
+}
+@media(prefers-reduced-motion:reduce){.month{height:auto}.stage{position:relative}}
+</style>
+<header class="month" id="month">
+  <div class="stage">
+    <nav class="top"><div class="in"><a href="#garden">Your garden</a><a href="#install">Installing</a><a href="https://github.com/cavinatto/suzu-music">GitHub</a></div></nav>
+    <div class="in hello">
+      <div>
+        <img class="bell" src="bell.svg" alt="" width="68" height="68">
+        <h1>Suzu Music</h1>
+        <p>A light, quiet player for your Spotify playlists. <i>Suzu</i> is the small round bell of Japanese shrines.</p>
+        <a class="get" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download for Windows 11</a>
+        <small>Free, 19 MB. You need Spotify Premium.</small>
+      </div>
+      <div class="bloom">
+        <div class="moon" id="moon"></div>
+        <p class="line" lang="ja" title="The sound of a bell and a garden of flowers">鈴の音と花の庭</p>
+        <svg id="flower" viewBox="0 40 480 452" preserveAspectRatio="xMidYMax" role="img" aria-label="A red spider lily that opens as you scroll"></svg>
+        <div class="days" id="days" aria-hidden="true"></div>
+        <output id="day" aria-live="off">A month of music</output>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<style>
+.garden{padding:clamp(56px,9vw,120px) 0}
+.garden .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 64px;align-items:end;margin-bottom:clamp(36px,5vw,72px)}
+.garden h2{max-width:14ch;margin-bottom:24px}
+.shot{border:1px solid var(--line);border-radius:18px 56px 18px 56px;overflow:hidden;background:var(--base)}
+.shot img{width:100%}
+figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
+@media(max-width:820px){.garden .in{grid-template-columns:minmax(0,1fr)}.garden .word{order:-1}.shot{border-radius:10px 26px 10px 26px}}
+</style>
+<section class="garden" id="garden">
+  <div class="in">
+    <div>
+      <h2>The flower you just opened is a month of music</h2>
+      <p>Each month in Suzu Music is a flower, and each day with music opens it a little more. The months that end stay in your garden, with the song, the artist and the day you played most. All of it stays on your computer.</p>
+    </div>
+    <p class="word"><span>hana, the flower</span><b lang="ja">花</b></p>
+  </div>
+  <figure class="in" style="display:block;margin-bottom:0">
+    <div class="shot"><img src="garden.webp" alt="The garden page: the flower of December, what played in it, and the flowers of the months before" width="1600" height="867" loading="lazy"></div>
+  </figure>
+</section>
+
+<style>
+.light{background:var(--panel);padding:clamp(80px,13vw,190px) 0}
+.light .in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px clamp(40px,9vw,150px);align-items:start}
+.light h2{margin-bottom:22px}
+.light dl{margin:clamp(56px,9vw,130px) 0 0;grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.light dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:12px}
+.light dl div:nth-child(2){padding-top:clamp(0px,7vw,96px)}
+.light dl div:nth-child(3){padding-top:clamp(0px,14vw,192px)}
+.light dt{color:var(--muted)}
+.light dd{margin:0;font:400 clamp(48px,8vw,116px)/.95 Georgia,Gelasio,serif;white-space:nowrap}
+.light .note{grid-column:1/-1;font-size:15px;color:var(--muted);max-width:76ch}
+@media(max-width:820px){.light .in{grid-template-columns:minmax(0,1fr)}.light dl{grid-template-columns:minmax(0,1fr);gap:40px}.light dl div:nth-child(2){padding:0 0 0 16%}.light dl div:nth-child(3){padding:0 0 0 32%}.light dd{font-size:clamp(52px,16vw,72px)}}
+</style>
+<section class="light" id="light">
+  <div class="in">
+    <p class="word left"><b lang="ja">間</b><span>ma, the space between</span></p>
+    <div>
+      <h2>Light on purpose</h2>
+      <p>In Japan, <i>ma</i> is the empty space that gives meaning to what is around it. Suzu Music leaves it to your computer. There is no browser inside, it does not need your graphics card, and it stays out of the way while the music plays.</p>
+    </div>
+    <dl>
+      <div><dt>of memory while music plays</dt><dd>32 MB</dd></div>
+      <div><dt>of the processor, on average</dt><dd>0.09%</dd></div>
+      <div><dt>for the whole app, in one file</dt><dd>19 MB</dd></div>
+    </dl>
+    <p class="note">Soloist, Spotify's own player, makes the sound and uses another 26 MB and 0.05%. Measured over 2 minutes of music with version 0.1.0 on Windows 11 and an Intel Core i7-13620H.</p>
+  </div>
+</section>
+
+<style>
+.window{padding:clamp(56px,9vw,120px) 0 0}
+.window header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 64px;align-items:end;margin-bottom:clamp(36px,5vw,72px)}
+.window h2{max-width:17ch;margin-bottom:24px}
+.wide{margin-top:clamp(20px,3vw,40px)}
+@media(max-width:820px){.window header{grid-template-columns:minmax(0,1fr)}.window .word{order:-1}}
+.does{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:34px 48px;padding:clamp(36px,5vw,64px) 0 clamp(30px,4vw,48px)}
+.does h3{font-size:24px;margin-bottom:8px}
+.does p{color:var(--muted)}
+.not{border-top:1px solid var(--line);padding:22px 0 clamp(56px,9vw,120px);max-width:none}
+</style>
+<section class="window" id="window">
+  <div class="in">
+    <header>
+      <div>
+        <h2>Your playlists, right on the click</h2>
+        <p>What you listen to is one click away. The window stays dark and quiet, so the covers and the lyrics have the light.</p>
+      </div>
+      <p class="word"><span>oto, the sound</span><b lang="ja">音</b></p>
+    </header>
+    <figure>
+      <div class="shot"><img src="home.webp" alt="The home page, with shortcuts, recently played songs and shelves that change every day" width="1600" height="867" loading="lazy"></div>
+      <div class="shot wide"><img src="lyrics.webp" alt="Lyrics in full screen, with the cover of the song beside them" width="1600" height="867" loading="lazy"></div>
+      <figcaption>The pictures on this page use made-up songs and artists.</figcaption>
+    </figure>
+    <div class="does">
+      <div><h3>Library</h3><p>Playlists and liked songs are kept on your computer, so they open right away. Sort, search and drag songs into place.</p></div>
+      <div><h3>Home</h3><p>Shelves made from your own songs, drawn again every day.</p></div>
+      <div><h3>Lyrics</h3><p>They follow the song, and fill the whole screen when you want them to.</p></div>
+      <div><h3>Sound</h3><p>An equalizer, media keys, and playing on your other devices.</p></div>
+    </div>
+    <p class="not">It has no Daily Mix, Discover Weekly or friends' activity, because Spotify does not offer them to new apps. There is no offline listening either.</p>
+  </div>
+</section>
+
+<style>
+.install{background:var(--panel);padding:clamp(56px,9vw,120px) 0}
+.install .in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px clamp(40px,9vw,150px)}
+.install ol{grid-column:2}
+.install h2{margin-bottom:20px}
+.install .get{margin-top:28px}
+.install ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.install li{counter-increment:s;display:grid;grid-template-columns:52px minmax(0,1fr);padding:20px 0;border-top:1px solid var(--line)}
+.install li::before{content:counter(s);font:400 32px/1.1 Georgia,Gelasio,serif;color:var(--gold)}
+.install li p+p{color:var(--muted);margin-top:6px}
+@media(max-width:820px){.install .in{grid-template-columns:minmax(0,1fr)}.install ol{grid-column:1}}
+</style>
+<section class="install" id="install">
+  <div class="in">
+    <p class="word left"><b lang="ja">始</b><span>hajime, the beginning</span></p>
+    <div>
+      <h2>Ready in a few minutes</h2>
+      <p>You need Windows 11 and Spotify Premium. No administrator needed, and it leaves as easily as it comes.</p>
+      <a class="get" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download for Windows 11</a>
+    </div>
+    <ol>
+      <li><div><p>Open the file you downloaded.</p><p>It is not signed, so Windows may warn you. If you want to go on, choose More info and then Run anyway.</p></div></li>
+      <li><div><p>Let the app bring Spotify's player and pick Suzu Music in your list of devices.</p><p>The app shows where to create a free key for it. It is like a password, so never share it.</p></div></li>
+      <li><div><p>Connect your library.</p><p>You create a free Client ID on Spotify's developer page, and the app shows what to fill in. You only do this once.</p></div></li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<style>
+.say{position:relative;overflow:hidden;text-align:center;padding:clamp(90px,13vw,170px) 16px}
+.say svg{position:absolute;top:50%;width:min(620px,70vw);translate:0 -46%;overflow:visible}
+.say svg:first-child{left:0;transform:translateX(-52%) rotate(14deg)}
+.say svg:nth-child(2){right:0;transform:translateX(52%) rotate(-14deg)}
+.say blockquote{margin:0;position:relative}
+.say blockquote{display:inline-grid;grid-template-columns:auto auto;gap:clamp(28px,5vw,72px);align-items:end;text-align:left}
+.say [lang=ja]{order:2;writing-mode:vertical-rl;font:500 clamp(44px,6.4vw,84px)/1.1 "Shippori Mincho",serif;letter-spacing:.12em;margin:0}
+.say q{display:block;quotes:none;font:400 clamp(22px,2.5vw,33px)/1.35 Georgia,Gelasio,serif;color:#E2D2D3;max-width:11ch;margin-bottom:18px}
+.say cite{font:400 21px/1.4 Georgia,Gelasio,serif;color:var(--gold)}
+footer{border-top:1px solid var(--line);padding:44px 0 56px;font-size:15px;color:var(--muted)}
+footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 56px}
+footer p+p{margin-top:12px}
+footer a{color:var(--text)}
+@media(max-width:820px){.say svg{width:270px}.say svg:first-child{transform:translateX(-80%) rotate(14deg)}.say svg:nth-child(2){transform:translateX(80%) rotate(-14deg)}}
+</style>
+<section class="say">
+  <svg class="side" viewBox="0 40 480 452" aria-hidden="true"></svg><svg class="side" viewBox="0 40 480 452" aria-hidden="true"></svg>
+  <blockquote><p lang="ja">秘すれば花なり</p><div><q>What is kept hidden is the flower.</q><cite>Zeami Motokiyo</cite></div></blockquote>
+</section>
+
+<footer>
+  <div class="in">
+    <div>
+      <p>Suzu Music is an independent project. It is not made, sponsored or endorsed by Spotify, which has not reviewed or approved it and can cut its access. You use it with your own account and at your own risk. It comes with no warranty. Spotify is a trademark of Spotify AB.</p>
+    </div>
+    <div>
+      <p>The app has no server of its own, no ads and no tracking, and neither does this page. It talks to Spotify, to <a href="https://lrclib.net">LRCLIB</a> for the lyrics, and to GitHub for new versions. <a href="https://github.com/cavinatto/suzu-music#privacy">More on privacy</a></p>
+    </div>
+    <div>
+      <p><a href="https://github.com/cavinatto/suzu-music#help">Help</a>, <a href="https://github.com/cavinatto/suzu-music/issues">report a problem</a> or <a href="https://github.com/cavinatto/suzu-music/blob/main/THIRD-PARTY.txt">see the licenses</a> (<a href="fonts.txt">fonts</a>).</p>
+      <p>Made by <a href="https://github.com/cavinatto">Cavinato</a>.</p>
+      <p><a href="https://slint.dev"><img src="slint.png" alt="Made with Slint" width="70" height="32"></a></p>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+  // The same flower as in the app: closed, every part points up, and each day opens it a little.
+  const threads = [[-145.9,39.6,-184.2,112.4],[-151.4,22.1,-201.9,89.8],[-153.7,4.2,-215.4,65.1],[-152.8,-13.8,-224.5,39.2],[-148.9,-31.6,-229.1,12.6],[-141.8,-48.7,-228.9,-14.3],[-131.9,-64.8,-224.1,-41.1],[-119.3,-79.6,-214.6,-66.8],[-104.2,-92.8,-200.8,-91.2],[-87.0,-103.9,-182.9,-113.8],[-68.0,-113.0,-161.2,-134.1],[-47.6,-119.8,-136.2,-151.6],[-26.3,-124.2,-108.4,-165.9],[26.3,-124.2,108.4,-165.9],[47.6,-119.8,136.2,-151.6],[68.0,-113.0,161.2,-134.1],[87.0,-103.9,182.9,-113.8],[104.2,-92.8,200.8,-91.2],[119.3,-79.6,214.6,-66.8],[131.9,-64.8,224.1,-41.1],[141.8,-48.7,228.9,-14.3],[148.9,-31.6,229.1,12.6],[152.8,-13.8,224.5,39.2],[153.7,4.2,215.4,65.1],[151.4,22.1,201.9,89.8],[145.9,39.6,184.2,112.4]];
+  const petals = [[-143.1,29.6,-117.9,57.6,-126.7,6.9],[-171.6,11.7,-148.3,-49.7,-147.4,-11.8],[-196.1,-13.2,-179.1,30.9,-163.5,-35.9],[-143.1,-29.6,-103.5,-73.9,-115.6,-43.1],[-157.8,-56.4,-159.0,-15.8,-123.0,-67.7],[-165.1,-87.8,-91.7,-129.8,-123.2,-95.2],[-109.0,-81.7,-123.6,-48.9,-76.9,-82.8],[-106.4,-111.0,-31.2,-128.8,-69.2,-107.3],[-94.6,-141.6,-130.2,-105.4,-53.5,-131.7],[-48.8,-114.2,18.2,-111.5,-19.8,-102.8],[-29.5,-139.2,-71.4,-117.5,1.1,-121.5],[-1.5,-161.3,81.6,-134.3,29.0,-136.8],[23.1,-119.5,-18.2,-111.5,42.0,-98.2],[54.4,-133.9,113.9,-92.2,71.2,-106.4],[91.9,-142.7,35.6,-147.2,104.6,-109.2],[89.4,-96.3,123.6,-48.9,93.7,-70.2],[125.3,-96.8,80.3,-113.7,124.2,-66.2],[163.4,-89.9,181.7,-18.2,155.1,-55.4],[134.4,-50.1,103.5,-73.9,123.1,-25.4],[166.3,-36.6,156.7,27.1,147.6,-9.9],[195.9,-15.8,169.5,-56.8,168.7,11.4],[147.3,8.2,117.9,57.6,123.1,25.4]];
+  const reds = ["#D7263D", "#A8172C", "#EE3F52"], NS = "http://www.w3.org/2000/svg", LENGTH = 31;
+  const angle = (x, y) => Math.atan2(x, -y) * 180 / Math.PI;
+  const el = (name, set, parent) => { const e = document.createElementNS(NS, name); for (const k in set) e.setAttribute(k, set[k]); parent.append(e); return e; };
+  const grow = svg => {
+    const stem = el("path", { stroke: "#4d5a35", "stroke-width": 7.2, fill: "none", "stroke-linecap": "round" }, svg);
+    const head = el("g", {}, svg);
+    const line = threads.map(([a, b, x, y]) => {
+      const g = el("g", {}, head);
+      el("path", { d: `M0 0Q${a} ${b} ${x} ${y}`, stroke: "#ff6b78", "stroke-width": 1.4, fill: "none", opacity: .8 }, g);
+      el("circle", { cx: x, cy: y, r: 2.7, fill: "#D9A441" }, g);
+      return { e: g, turn: angle(x, y) };
+    });
+    const leaf = petals.map(([a, b, x, y, c, d], i) =>
+      ({ e: el("path", { d: `M0 0Q${a} ${b} ${x} ${y}Q${c} ${d} 0 0Z`, fill: reds[i % 3] }, head), turn: angle(a, b), most: .9 }));
+    // The parts in the middle come first.
+    for (const parts of [line, leaf]) [...parts].sort((a, b) => Math.abs(a.turn) - Math.abs(b.turn)).forEach((p, i) => p.rank = i);
+    return heard => {
+      const full = heard / LENGTH, tall = 300 * Math.min(1, .42 + heard * .07), open = .34 + .66 * full ** .6;
+      stem.setAttribute("d", `M240 492q-12 ${-tall / 2} 0 ${-tall}`);
+      head.setAttribute("transform", `translate(240 ${492 - tall}) scale(${.62 + .38 * Math.min(1, heard / 12)})`);
+      for (const [parts, shown] of [[line, full * line.length], [leaf, full ** .7 * leaf.length]])
+        for (const p of parts) {
+          p.e.setAttribute("transform", `rotate(${-p.turn * (1 - open)})`);
+          p.e.setAttribute("opacity", Math.min(1, Math.max(0, shown - p.rank)) * (p.most ?? 1));
+        }
+    };
+  };
+  for (const svg of document.querySelectorAll(".side")) grow(svg)(LENGTH);
+
+  const show = grow(document.getElementById("flower")), month = document.getElementById("month");
+  const days = document.getElementById("days"), day = document.getElementById("day"), moon = document.getElementById("moon"), FIRST = 9;
+  days.append(...Array.from({ length: LENGTH }, () => document.createElement("i")));
+  const at = heard => {
+    show(heard);
+    const n = Math.round(heard);
+    [...days.children].forEach((d, i) => d.className = i < n ? "on" : "");
+    // The moon rises with the month.
+    moon.style.top = `${43 - 31 * (heard - FIRST) / (LENGTH - FIRST)}%`;
+    day.textContent = n < LENGTH ? `Day ${n}` : "A month of music";
+  };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) at(LENGTH);
+  else {
+    let waiting = false;
+    const scroll = () => {
+      waiting = false;
+      // It is fully open a little before the page moves on.
+      const room = Math.max(1, (month.offsetHeight - innerHeight) * .82);
+      at(FIRST + (LENGTH - FIRST) * Math.min(1, Math.max(0, scrollY / room)));
+    };
+    const ask = () => { if (!waiting) { waiting = true; requestAnimationFrame(scroll); } };
+    addEventListener("scroll", ask, { passive: true });
+    addEventListener("resize", ask);
+    scroll();
+  }
+}
+</script>
+</body>
+</html>
