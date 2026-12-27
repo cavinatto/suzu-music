@@ -37,17 +37,13 @@ graphics card, and the whole app is a single 19 MB file.
 <sub>Averages over 2 minutes of use on Windows 11 with an Intel Core i7-13620H, version 0.1.0,
 December 26, 2026. Memory is counted the way Task Manager does. At most, the app used 34 MB and 0.88%.</sub>
 
-<p align="center">
-  <img src="images/quote.png" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo">
-</p>
+<p align="center"><img src="images/divider.png" alt=""></p>
 
 ## Your garden
 
 Each month is a flower, and each day with music opens it a little more.
 
 ![Your garden](images/garden.png)
-
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -65,8 +61,6 @@ Each month is a flower, and each day with music opens it a little more.
 - **Offline listening.**
 
 <sub>The pictures use made-up songs and artists.</sub>
-
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -94,8 +88,6 @@ Each month is a flower, and each day with music opens it a little more.
 
 </details>
 
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
-
 <p align="center"><img src="images/divider.png" alt=""></p>
 
 ## Help
@@ -108,8 +100,6 @@ Each month is a flower, and each day with music opens it a little more.
   Never send your key or Client ID.
 
 > This is a first version, and part of it was only tested with a simulated Spotify.
-
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -125,8 +115,6 @@ No server of its own, no ads, no tracking.
 
 Questions about your data can go to the [issues page](https://github.com/cavinatto/suzu-music/issues).
 
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
-
 <p align="center"><img src="images/divider.png" alt=""></p>
 
 ## Notice
@@ -137,6 +125,8 @@ own risk. It is free and comes with no warranty. Spotify is a trademark of Spoti
 
 The libraries it uses and their licenses are in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
-Made by [Cavinato](https://github.com/cavinatto).
+<p align="center">
+  <img src="images/quote.png" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo">
+</p>
 
-<p align="right"><a href="#readme">Back to the menu ↑</a></p>
+<p align="center">Made by <a href="https://github.com/cavinatto">Cavinato</a> · <a href="#readme">Back to the menu ↑</a></p>
