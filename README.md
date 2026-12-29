@@ -30,15 +30,15 @@ lily. Suzu Music is a small app written in Rust, and the sound comes from
 ## Performance
 
 **Light on purpose.** That came first, before any feature. There is no browser inside, it does not need the
-graphics card, and the whole app is a single 19 MB file.
+graphics card, and the whole app is a single 24 MB file.
 
 | While music plays | Suzu Music | Soloist |
 |---|---|---|
-| Memory | 32 MB | 26 MB |
-| Processor | 0.09% | 0.05% |
+| Memory | 35 MB | 33 MB |
+| Processor | 0.04% | 0.07% |
 
-<sub>Averages over 2 minutes of use on Windows 11 with an Intel Core i7-13620H, version 0.1.0,
-December 26, 2026. Memory is counted the way Task Manager does. At most, the app used 34 MB and 0.88%.</sub>
+<sub>Averages over 2 minutes of use on Windows 11 with an Intel Core i7-13620H, version 0.2.0,
+December 29, 2026. Memory is counted the way Task Manager does. At most, the app used 41 MB and 0.51%.</sub>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -52,15 +52,20 @@ Each month is a flower, and each day with music opens it a little more.
 
 ## Features
 
-- **Library** that opens on the click, because your playlists stay on your computer.
+- **Library** that opens on the click, because your playlists stay on your computer. Your saved albums and
+  the artists you follow are there too.
+- **Search** for songs, artists, albums and playlists, and inside any list you open.
+- **Queue** that shows what plays next.
 - **Home** made from your own songs, different every day.
 - **Lyrics** that follow the song, also in [full screen](images/lyrics.png).
+- **Taskbar buttons** to pause and skip without opening the window.
 - **Equalizer**, media keys, other devices and keyboard shortcuts.
 
 ### What it does not have
 
 - **Daily Mix, Discover Weekly and friends' activity.** Spotify does not offer them to new apps.
-- **The songs of other people's playlists.** They play whole, but the list does not show.
+- **Every song list of other people's playlists.** Spotify may keep the list from other apps. The playlist
+  still plays whole.
 - **Offline listening.**
 
 <sub>The pictures use made-up songs and artists.</sub>
@@ -102,7 +107,7 @@ Each month is a flower, and each day with music opens it a little more.
 - **Something else?** Tell me on the [issues page](https://github.com/cavinatto/suzu-music/issues).
   Never send your key or Client ID.
 
-> This is a first version, and part of it was only tested with a simulated Spotify.
+> This is an early version, and part of it was only tested with a simulated Spotify.
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
