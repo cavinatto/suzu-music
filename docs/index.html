@@ -4,230 +4,332 @@
 <meta charset="utf-8">
 <title>Suzu Music</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A light, quiet Windows 11 player for your Spotify playlists.">
-<meta name="theme-color" content="#000000">
+<meta name="description" content="A light, quiet and open source Windows 11 player for your Spotify playlists.">
+<meta name="theme-color" content="#0b0407">
 <meta property="og:title" content="Suzu Music">
-<meta property="og:description" content="A light, quiet Windows 11 player for your Spotify playlists.">
+<meta property="og:description" content="A light, quiet and open source Windows 11 player for your Spotify playlists.">
 <meta property="og:image" content="https://cavinatto.github.io/suzu-music/card.png">
 <meta property="og:url" content="https://cavinatto.github.io/suzu-music/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="bell.svg" type="image/svg+xml">
 <link rel="preload" href="figtree.ttf" as="font" type="font/ttf" crossorigin>
+<script>
+{
+  // Windows can ask for less motion. The button on the first screen changes it for this page only.
+  let chosen;
+  try { chosen = localStorage.motion; } catch {}
+  const still = chosen ? chosen === "off" : matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.documentElement.className = still ? "js still" : "js";
+}
+</script>
 <style>
 @font-face{font-family:Figtree;src:url(figtree.ttf) format("truetype");font-weight:300 900;font-display:swap}
 @font-face{font-family:"Shippori Mincho";src:url(mincho.woff2) format("woff2");font-display:swap}
-:root{color-scheme:dark;--base:#000;--panel:#121212;--line:#333;--text:#FFF;--muted:#B3B3B3;--gold:#D9A441;--red:#D7263D}
+:root{color-scheme:dark;--night:#0b0407;--base:#000;--panel:#121212;--line:#333;--text:#FFF;--muted:#B3B3B3;--gold:#D9A441;--red:#D7263D;--soft:cubic-bezier(.2,.7,.2,1)}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:24px}
+html{scroll-padding-top:90px}
 body{margin:0;background:var(--base);color:var(--text);font:17px/1.6 Figtree,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Figtree,"Segoe UI",sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
-h2{font-size:clamp(32px,4.4vw,52px)}
-p{margin:0;max-width:62ch;text-wrap:pretty}
+h1,h2,h3{font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(34px,5vw,64px)}
+p{margin:0;max-width:60ch;text-wrap:pretty}
 a{color:var(--gold);text-underline-offset:.2em}
-a:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:4px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:6px}
 img{display:block;max-width:100%;height:auto}
-.in{width:min(1240px,100% - clamp(32px,8vw,112px));margin-inline:auto}
-.get{display:inline-block;background:var(--gold);color:var(--base);font-weight:600;text-decoration:none;padding:14px 30px;border-radius:12px 28px 12px 28px}
-.get:hover{background:#E6B65C}
-.word{margin:0;display:flex;align-items:flex-end;gap:14px;justify-self:end}
-.word b{font:500 clamp(120px,19vw,270px)/1 "Shippori Mincho",serif;color:var(--text)}
-.word span{writing-mode:vertical-rl;color:var(--gold);font-size:16px;padding-bottom:.6em}
-.left{justify-self:start}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+[lang=ja]{font-family:"Shippori Mincho",serif}
+.in{width:min(1240px,100% - clamp(36px,8vw,112px));margin-inline:auto}
+.lead{font-size:clamp(18px,1.6vw,21px);color:var(--muted);margin-top:20px}
+.get{display:inline-block;background:var(--gold);color:#000;font-weight:700;text-decoration:none;padding:15px 30px;border-radius:12px 28px 12px 28px;transition:background .2s,border-radius .4s var(--soft)}
+.get:hover{background:#E9BB63;border-radius:28px 12px 28px 12px}
+section{padding:clamp(80px,12vw,170px) 0;position:relative}
+
+/* What appears as the page moves */
+.js .in-view{opacity:0;translate:0 34px;transition:opacity .9s var(--soft),translate .9s var(--soft);transition-delay:calc(var(--i,0)*90ms)}
+.js .in-view.seen{opacity:1;translate:0 0}
+
+nav{pointer-events:none;position:fixed;z-index:9;inset:0 0 auto;transition:background .3s}
+nav.on{background:#0b0407d9;backdrop-filter:blur(16px)}
+nav .in{display:flex;align-items:center;gap:clamp(16px,2.4vw,32px);height:72px}
+nav.on,nav a{pointer-events:auto}
+nav a{color:var(--text);text-decoration:none;font-size:16px}
+nav a:not(.get):hover{color:var(--gold)}
+nav .home{display:flex;align-items:center;gap:12px;font-weight:800;margin-right:auto;visibility:hidden}
+nav.on .home{visibility:visible}
+nav .get{padding:9px 20px;font-size:15px}
+
+/* The night */
+.month{height:260vh}
+.stage{position:sticky;top:0;height:100vh;height:100svh;min-height:600px;overflow:hidden;background:linear-gradient(#0b0407,#1d070d 45%,#3a0f1a 78%,#5a1c26)}
+.stage::before{content:"";position:absolute;inset:0;background:linear-gradient(#14060b,#4a1420 50%,#a13f3a 85%);opacity:var(--p,1)}
+.stars i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:#FFE3BC;animation:star 4s ease-in-out var(--d) 6 alternate}
+@keyframes star{from{opacity:.15}to{opacity:.95}}
+.plot{position:absolute;right:max(3vw,calc(50% - 660px));bottom:12svh;height:min(74svh,58vw);aspect-ratio:480/452}
+.moon{position:absolute;left:50%;width:66%;aspect-ratio:1;border-radius:50%;translate:-50% 0;background:linear-gradient(#FFE6BF,#F0A273);box-shadow:0 0 90px 10px #f0a27359,0 0 260px 60px #d7263d40}
+.hill{position:absolute;left:-20%;right:-20%;top:84%;height:60%;border-radius:50% 50% 0 0/100% 100% 0 0;background:#080204}
+.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.petal{position:absolute;top:-6%;width:16px;height:9px;border-radius:0 100% 0 100%;background:var(--red);animation:fall var(--t) linear var(--d) 3 both}
+@keyframes fall{0%{transform:translate(0,0) rotate(0);opacity:0}8%{opacity:.9}90%{opacity:.8}100%{transform:translate(-26vw,112svh) rotate(660deg);opacity:0}}
+.hello{position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:72px 0 4svh}
+.hello img{width:min(72px,9svh);transform-origin:50% 8%;animation:ring 1.6s var(--soft) .5s}
+@keyframes ring{0%,100%{rotate:0deg}15%{rotate:16deg}35%{rotate:-12deg}55%{rotate:7deg}75%{rotate:-3deg}}
+.hello h1{font-size:clamp(64px,min(11vw,19svh),164px);letter-spacing:-.045em;line-height:.86;margin:min(24px,2.6svh) 0 min(26px,3svh) -.04em}
+.hello p{font-size:clamp(18px,1.7vw,22px);max-width:31ch}
+.hello .get{margin:30px 0 14px}
+.hello small{font-size:15px;color:#E4CFCB}
+.motion{margin-top:22px;padding:7px 15px;border:1px solid #ffffff40;border-radius:99px;font-size:14px;transition:background .2s}
+.motion:hover{background:#ffffff1f}
+.count{position:absolute;right:max(3vw,calc(50% - 660px));width:calc(min(74svh,58vw)*1.062);bottom:3svh;text-align:center;font-variant-numeric:tabular-nums}
+.days{display:flex;justify-content:center;gap:clamp(3px,.5vw,7px);margin-bottom:8px}
+.days i{width:clamp(4px,.5vw,7px);aspect-ratio:1;border-radius:50%;background:#4b3034;transition:background .3s,scale .3s}
+.days i.on{background:var(--gold);scale:1.15}
+
+/* The app */
+.app{background:linear-gradient(#080204,#000 40%);padding-top:clamp(60px,8vw,110px)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:38px 0 26px}
+.tabs button{padding:10px 20px;border-radius:99px;background:#1f1f1f;font-weight:600;transition:background .25s,color .25s}
+.tabs button:hover{background:#2c2c2c}
+.tabs button[aria-pressed=true]{background:#fff;color:#000}
+.deep{perspective:1600px;position:relative}
+.glow{position:absolute;inset:-6% -4%;background:radial-gradient(closest-side,var(--c,#3f7f93),transparent);opacity:.5;filter:blur(40px);transition:--c .8s}
+@property --c{syntax:"<color>";inherits:true;initial-value:#3f7f93}
+.screen{position:relative;display:grid;aspect-ratio:1600/941;background:#000;border:1px solid var(--line);border-radius:16px 52px 16px 52px;overflow:hidden;box-shadow:0 50px 120px #000c;transform:rotateX(calc(var(--tilt,0)*22deg)) scale(calc(1 - var(--tilt,0)*.1));transform-origin:50% 0}
+.screen img{grid-area:1/1;width:100%;height:100%;object-fit:contain;opacity:0;scale:1.03;transition:opacity .6s,scale .9s var(--soft)}
+.screen img.on{opacity:1;scale:1}
+.says{min-height:3.4em;margin-top:26px;font-size:19px}
+.tiny{color:#969696;font-size:14px;margin-top:10px}
+
+/* The lyrics */
+.sing{background:radial-gradient(60% 70% at 12% 40%,#4b101c,transparent),#000}
+.sing .in{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:48px clamp(40px,7vw,110px);align-items:center}
+.lines{display:grid;gap:clamp(14px,1.9vw,24px);font:800 clamp(27px,3.9vw,52px)/1.2 Figtree,"Segoe UI",sans-serif;letter-spacing:-.02em}
+.lines p{max-width:none;opacity:.42;filter:blur(1.6px);transition:opacity .5s,filter .5s,translate .7s var(--soft)}
+.lines p.now{opacity:1;filter:none;translate:10px 0}
+.lines p[lang]{font-weight:500;letter-spacing:.02em}
+.lines .now span{color:transparent;background:linear-gradient(90deg,var(--gold) 50%,#9a9a9a 50%) 100% 0/200% 100%;-webkit-background-clip:text;background-clip:text}
+.lines .now .sung{background-position:0 0;transition:background-position var(--t) linear}
+.lines small{display:grid;font:600 .46em/1.3 Figtree,"Segoe UI",sans-serif;letter-spacing:0;color:var(--gold);max-height:2em;overflow:hidden;transition:max-height .4s,opacity .4s}
+.lines.plain small{max-height:0;opacity:0}
+.play{display:flex;align-items:center;gap:16px;margin-top:34px}
+.play>button:first-child{width:54px;height:54px;flex:none;padding:0;border-radius:50%;background:#fff;display:grid;place-items:center;transition:scale .2s}
+.play>button:first-child:hover{scale:1.07}
+.play svg{width:22px}
+.bar{height:4px;width:120px;border-radius:9px;background:#4d4d4d;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red);transform-origin:0 0;scale:0 1}
+.pill{padding:9px 16px;border-radius:99px;background:#ffffff24;font-size:15px;font-weight:600}
+.pill[aria-pressed=true]{background:#fff;color:#000}
+
+/* The garden */
+.garden{background:linear-gradient(#000,#14060b 45%,#3a0f1a 88%,#4b1520);padding-bottom:0;overflow:hidden}
+.year{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin-top:clamp(50px,7vw,100px);position:relative;z-index:1}
+.year div{text-align:center;font-size:14px;color:#E4CFCB;padding-bottom:26px;position:relative}
+.year svg{display:block;width:128%;margin-left:-14%;overflow:visible;transition:translate .5s var(--soft)}
+.year div:hover svg{translate:0 -10px}
+.year b{display:block;font-size:16px;color:#fff}
+.garden::after{content:"";position:absolute;left:-10%;right:-10%;bottom:0;height:120px;border-radius:50% 50% 0 0/100% 100% 0 0;background:#000}
+
+/* Light */
+.light{padding-top:clamp(50px,6vw,90px)}
+.light dl{margin:clamp(50px,7vw,96px) 0 0;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:36px}
+.light dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px}
+.light dt{color:var(--muted)}
+.light dd{margin:0;font:800 clamp(54px,8.6vw,124px)/.95 Figtree,"Segoe UI",sans-serif;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.light .tiny{margin-top:44px;max-width:80ch}
+
+/* Open source */
+.open{background:var(--panel);border-radius:28px 110px 0 0}
+.open .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px clamp(40px,6vw,96px);align-items:start}
+.ways{list-style:none;margin:44px 0 0;padding:0}
+.ways a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 20px;align-items:center;padding:22px 0;border-top:1px solid var(--line);color:var(--text);text-decoration:none;transition:padding .35s var(--soft)}
+.ways a:hover{padding-left:14px}
+.ways b{font-size:22px;letter-spacing:-.01em}
+.ways a:hover b{color:var(--gold)}
+.ways span{grid-row:2;color:var(--muted)}
+.ways svg{grid-area:1/2/3/3;width:22px;stroke:var(--gold);transition:translate .35s var(--soft)}
+.ways a:hover svg{translate:6px 0}
+.code{background:#000;border:1px solid var(--line);border-radius:14px 40px 14px 40px;padding:26px 28px 28px}
+.code h3{font-size:22px;letter-spacing:-.01em}
+.code>p{color:var(--muted);font-size:16px;margin:8px 0 20px}
+.code li{padding-top:16px}
+.code ol{margin:0;padding:0;list-style:none}
+.code li>span{font-size:15px;color:var(--muted)}
+.code button{display:flex;justify-content:space-between;gap:14px;width:100%;text-align:left;margin-top:6px;padding:12px 14px;border-radius:9px;background:#181818;transition:background .2s}
+.code button:hover{background:#242424}
+.code code{font:14px/1.5 Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+.code em{font-style:normal;font-size:13px;color:var(--gold);flex:none;align-self:center}
+
+/* Installing */
+.install .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px clamp(40px,7vw,110px)}
+.install .get{margin-top:30px}
+.install ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.install li{counter-increment:s;display:grid;grid-template-columns:56px minmax(0,1fr);padding:24px 0;border-top:1px solid var(--line)}
+.install li::before{content:counter(s);font:800 34px/1.1 Figtree,"Segoe UI",sans-serif;color:var(--gold)}
+.install li p+p{color:var(--muted);margin-top:6px}
+
+.say{overflow:hidden;text-align:center;background:linear-gradient(#000,#1d070d)}
+.say svg{position:absolute;top:50%;width:min(620px,70vw);translate:0 -46%;overflow:visible}
+.say svg:first-child{left:0;transform:translateX(-52%) rotate(14deg)}
+.say svg:nth-child(2){right:0;transform:translateX(52%) rotate(-14deg)}
+.say blockquote{margin:0;position:relative;display:inline-grid;grid-template-columns:auto auto;gap:clamp(28px,5vw,72px);align-items:end;text-align:left}
+.say [lang=ja]{order:2;writing-mode:vertical-rl;font-size:clamp(44px,6.4vw,84px);line-height:1.1;letter-spacing:.12em}
+.say q{display:block;quotes:none;font-size:clamp(22px,2.5vw,33px);line-height:1.35;max-width:11ch;margin-bottom:18px}
+.say cite{font-style:normal;font-size:20px;color:var(--gold)}
+footer{border-top:1px solid var(--line);padding:44px 0 56px;font-size:15px;color:var(--muted)}
+footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 56px}
+footer p+p{margin-top:12px}
+footer a{color:var(--text)}
+
+@media(max-width:820px){
+nav .in{height:62px;gap:18px}nav .far,nav .home span{display:none}
+.hello{justify-content:flex-start;align-items:center;text-align:center;padding-top:84px}
+.hello img{width:50px}.hello h1{font-size:clamp(52px,15vw,84px);margin:12px 0 14px;line-height:.9}
+.hello .get{margin:18px 0 10px}
+.plot{right:50%;translate:50% 0;bottom:12svh;height:min(36svh,80vw)}
+.motion{position:absolute;top:13px;left:0;margin:0}.tabs button{padding:9px 14px}
+.count{right:0;width:100%}
+.sing .in,.open .in,.install .in{grid-template-columns:minmax(0,1fr)}
+.screen{border-radius:9px 24px 9px 24px}
+.year{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px}
+.light dl{grid-template-columns:minmax(0,1fr)}
+.open{border-radius:20px 56px 0 0}.code{padding:22px 18px}
+.say svg{width:270px}.say svg:first-child{transform:translateX(-80%) rotate(14deg)}.say svg:nth-child(2){transform:translateX(80%) rotate(-14deg)}
+}
+html:not(.still){scroll-behavior:smooth}
+.still .month{height:auto}.still .stage{position:relative}.still .petal{display:none}
+.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
 </style>
 </head>
 <body>
+<nav id="nav"><div class="in">
+  <a class="home" href="#top"><img src="bell.svg" alt="" width="30" height="30"><span>Suzu Music</span></a>
+  <a class="far" href="#app">The app</a><a class="far" href="#install">Installing</a><a href="#contribute">Contribute</a><a href="https://github.com/cavinatto/suzu-music">GitHub</a>
+  <a class="get far" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download</a>
+</div></nav>
 
-<style>
-.month{height:270vh}
-.stage{position:sticky;top:0;height:100vh;height:100svh;min-height:560px;overflow:hidden}
-.moon{position:absolute;z-index:-1;left:calc(50% - 28px);top:50%;width:min(74%,58svh);aspect-ratio:1;border-radius:50%;background:#2B171D;translate:-50% 0}
-.line{position:absolute;right:0;top:12%;writing-mode:vertical-rl;margin:0;font:500 24px/1 "Shippori Mincho",serif;letter-spacing:.34em;color:var(--muted)}
-.top{position:absolute;z-index:2;inset:0 0 auto;padding-top:22px}
-.top div{display:flex;justify-content:flex-end;gap:28px}
-.top a{color:var(--muted);text-decoration:none;padding:8px 0}
-.top a:hover{color:var(--text)}
-.hello{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:24px}
-.hello h1{font-size:clamp(52px,7.4vw,104px);letter-spacing:-.03em;margin:22px 0 18px;margin-left:-.04em}
-.hello .bell{width:68px}
-.hello div>p:not(.line){font-size:clamp(18px,1.6vw,21px);max-width:34ch}
-.hello .get{margin:30px 0 14px}
-.hello small{display:block;font-size:15px;color:var(--muted)}
-.bloom{position:relative;z-index:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-right:56px}
-.bloom svg{width:100%;flex:1;min-height:0;overflow:visible}
-.days{display:flex;gap:clamp(3px,.55vw,8px);padding:12px 0 10px}
-.days i{width:clamp(4px,.55vw,7px);aspect-ratio:1;border-radius:50%;background:var(--line)}
-.days i.on{background:var(--gold)}
-.bloom output{font-family:Figtree,"Segoe UI",sans-serif;font-size:19px;padding-bottom:30px;font-variant-numeric:tabular-nums}
-@media(max-width:680px){
-.hello{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:22px;padding-top:70px;text-align:center}
-.hello .bell{width:46px;margin-inline:auto}
-.hello h1{margin:12px 0 8px;font-size:clamp(44px,13vw,64px)}
-.hello div>p:not(.line){margin-inline:auto}
-.hello .get{margin:18px 0 8px}
-.top div{justify-content:center}
-.bloom output{padding-bottom:18px}
-.line{top:8%;right:2px;font-size:19px}
-.moon{width:min(78%,40svh);left:50%}
-.bloom{padding-right:0}
-}
-@media(prefers-reduced-motion:reduce){.month{height:auto}.stage{position:relative}}
-</style>
-<header class="month" id="month">
-  <div class="stage">
-    <nav class="top"><div class="in"><a href="#garden">Your garden</a><a href="#install">Installing</a><a href="https://github.com/cavinatto/suzu-music">GitHub</a></div></nav>
+<header class="month" id="top">
+  <div class="stage" id="stage">
+    <div class="stars" id="stars" aria-hidden="true"></div>
+    <div class="plot"><div class="moon" id="moon"></div></div>
+    <div class="hill"></div>
+    <div class="plot"><svg id="flower" viewBox="0 40 480 452" role="img" aria-label="A red spider lily that opens as you scroll"></svg></div>
+    <div id="petals" aria-hidden="true"></div>
     <div class="in hello">
-      <div>
-        <img class="bell" src="bell.svg" alt="" width="68" height="68">
-        <h1>Suzu Music</h1>
-        <p>A light, quiet player for your Spotify playlists. <i>Suzu</i> is the small round bell of Japanese shrines.</p>
-        <a class="get" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download for Windows 11</a>
-        <small>Free, 24 MB. You need Spotify Premium.</small>
-      </div>
-      <div class="bloom">
-        <div class="moon" id="moon"></div>
-        <p class="line" lang="ja" title="The sound of a bell and a garden of flowers">鈴の音と花の庭</p>
-        <svg id="flower" viewBox="0 40 480 452" preserveAspectRatio="xMidYMax" role="img" aria-label="A red spider lily that opens as you scroll"></svg>
-        <div class="days" id="days" aria-hidden="true"></div>
-        <output id="day" aria-live="off">A month of music</output>
-      </div>
+      <img src="bell.svg" alt="" width="72" height="72">
+      <h1>Suzu<br>Music</h1>
+      <p>A light, quiet and open source player for your Spotify playlists.</p>
+      <a class="get" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download for Windows 11</a>
+      <small>Free, 24 MB. You need Spotify Premium.</small>
+      <button class="motion" id="motion">Turn motion off</button>
     </div>
+    <div class="count"><div class="days" id="days" aria-hidden="true"></div><output id="day" aria-live="off">A month of music</output></div>
   </div>
 </header>
 
 <main>
-<style>
-.garden{padding:clamp(56px,9vw,120px) 0}
-.garden .in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 64px;align-items:end;margin-bottom:clamp(36px,5vw,72px)}
-.garden h2{max-width:14ch;margin-bottom:24px}
-.shot{border:1px solid var(--line);border-radius:18px 56px 18px 56px;overflow:hidden;background:var(--base)}
-.shot img{width:100%}
-figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
-@media(max-width:820px){.garden .in{grid-template-columns:minmax(0,1fr)}.garden .word{order:-1}.shot{border-radius:10px 26px 10px 26px}}
-</style>
+<section class="app" id="app">
+  <div class="in">
+    <h2 class="in-view">Your music, and nothing in the way</h2>
+    <div class="tabs in-view" id="tabs" role="group" aria-label="Screens of the app">
+      <button aria-pressed="true" data-c="#3f7f93" data-says="Open an artist and play from the cover. The queue and the lyrics stay beside the page, without leaving where you are.">Artist</button>
+      <button aria-pressed="false" data-c="#a3283f" data-says="Playlists and albums take the color of their cover. They are kept on your computer, so they open right away.">Album</button>
+      <button aria-pressed="false" data-c="#6d1c2c" data-says="Each word lights up as it is sung, when somebody has timed the song.">Lyrics</button>
+      <button aria-pressed="false" data-c="#c06a4c" data-says="Each month is a flower, and each day with music opens it a little more.">Garden</button>
+    </div>
+    <div class="deep" id="deep"><div class="glow"></div>
+      <div class="screen" id="screen">
+        <img class="on" src="artist.webp" alt="The page of an artist, with the lyrics beside it" width="1600" height="941">
+        <img src="album.webp" alt="The page of an album, in the color of its cover" width="1600" height="941" loading="lazy">
+        <img src="lyrics.webp" alt="Lyrics in full screen, beside the cover of the song" width="1600" height="900" loading="lazy">
+        <img src="garden.webp" alt="The garden: the flower of November, open in front of the moon" width="1280" height="720" loading="lazy">
+      </div>
+    </div>
+    <p class="says" id="says" aria-live="polite">Open an artist and play from the cover. The queue and the lyrics stay beside the page, without leaving where you are.</p>
+    <p class="tiny">The covers and photos belong to their owners. Lyrics are blurred here, and only here.</p>
+  </div>
+</section>
+
+<section class="sing" id="lyrics">
+  <div class="in">
+    <div class="in-view">
+      <h2>Sing along, word by word</h2>
+      <p class="lead">Korean, Japanese and other alphabets can show each line in Latin letters too. Try it: this little song was written for this page.</p>
+      <div class="play">
+        <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M7 4l14 8-14 8z"/></svg></button>
+        <div class="bar"><i id="bar"></i></div>
+        <button class="pill" id="roman" aria-pressed="true">Romanization</button>
+      </div>
+    </div>
+    <div class="lines" id="lines">
+      <p><span>The</span> <span>bell</span> <span>rings</span> <span>by</span> <span>the</span> <span>water</span></p>
+      <p><span>and</span> <span>the</span> <span>garden</span> <span>opens</span> <span>slowly</span></p>
+      <p lang="ja"><span>鈴</span><span>の</span><span>音</span><span>と</span><span>花</span><span>の</span><span>庭</span><small lang="ja-Latn">suzu no ne to hana no niwa</small></p>
+      <p><span>red</span> <span>after</span> <span>red</span></p>
+      <p><span>until</span> <span>the</span> <span>night</span> <span>is</span> <span>full</span></p>
+    </div>
+  </div>
+</section>
+
 <section class="garden" id="garden">
   <div class="in">
-    <div>
-      <h2>The flower you just opened is a month of music</h2>
-      <p>Each month in Suzu Music is a flower, and each day with music opens it a little more. The months that end stay in your garden, with the song, the artist and the day you played most. All of it stays on your computer.</p>
-    </div>
-    <p class="word"><span>hana, the flower</span><b lang="ja">花</b></p>
+    <h2 class="in-view">Listen, and a garden grows</h2>
+    <p class="lead in-view">Every month is a flower. The more days with music, the more it opens. The months that end stay, with the song, the artist and the day you played most. All of it stays on your computer.</p>
+    <div class="year" id="year"></div>
   </div>
-  <figure class="in" style="display:block;margin-bottom:0">
-    <div class="shot"><img src="garden.webp" alt="The garden page: the flower of November open in front of the moon, and the months of the year" width="1600" height="900" loading="lazy"></div>
-  </figure>
 </section>
 
-<style>
-.light{background:var(--panel);padding:clamp(80px,13vw,190px) 0}
-.light .in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px clamp(40px,9vw,150px);align-items:start}
-.light h2{margin-bottom:22px}
-.light dl{margin:clamp(56px,9vw,130px) 0 0;grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
-.light dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:12px}
-.light dl div:nth-child(2){padding-top:clamp(0px,7vw,96px)}
-.light dl div:nth-child(3){padding-top:clamp(0px,14vw,192px)}
-.light dt{color:var(--muted)}
-.light dd{margin:0;font:800 clamp(48px,8vw,116px)/.95 Figtree,"Segoe UI",sans-serif;white-space:nowrap}
-.light .note{grid-column:1/-1;font-size:15px;color:var(--muted);max-width:76ch}
-@media(max-width:820px){.light .in{grid-template-columns:minmax(0,1fr)}.light dl{grid-template-columns:minmax(0,1fr);gap:40px}.light dl div:nth-child(2){padding:0 0 0 16%}.light dl div:nth-child(3){padding:0 0 0 32%}.light dd{font-size:clamp(52px,16vw,72px)}}
-</style>
 <section class="light" id="light">
   <div class="in">
-    <p class="word left"><b lang="ja">間</b><span>ma, the space between</span></p>
-    <div>
-      <h2>Light on purpose</h2>
-      <p>In Japan, <i>ma</i> is the empty space that gives meaning to what is around it. Suzu Music leaves it to your computer. There is no browser inside, it does not need your graphics card, and it stays out of the way while the music plays.</p>
-    </div>
+    <h2 class="in-view">Light on purpose</h2>
+    <p class="lead in-view">There is no browser inside and it does not need your graphics card. It stays out of the way while the music plays.</p>
     <dl>
-      <div><dt>of memory while music plays</dt><dd>35 MB</dd></div>
-      <div><dt>of the processor, on average</dt><dd>0.04%</dd></div>
-      <div><dt>for the whole app, in one file</dt><dd>24 MB</dd></div>
+      <div class="in-view"><dt>of memory while music plays</dt><dd><span data-to="35">35</span> MB</dd></div>
+      <div class="in-view" style="--i:1"><dt>of the processor, on average</dt><dd><span data-to="0.04">0.04</span>%</dd></div>
+      <div class="in-view" style="--i:2"><dt>for the whole app, in one file</dt><dd><span data-to="24">24</span> MB</dd></div>
     </dl>
-    <p class="note">Soloist, Spotify's own player, makes the sound and uses another 33 MB and 0.07%. Measured over 2 minutes of music with version 0.2.0 on Windows 11 and an Intel Core i7-13620H.</p>
+    <p class="tiny">Soloist, Spotify's own player, makes the sound and uses another 33 MB and 0.07%. Measured over 2 minutes of music with version 0.2.0 on Windows 11 and an Intel Core i7-13620H. The app has no Daily Mix, Discover Weekly or friends' activity, because Spotify does not offer them to new apps, and no offline listening.</p>
   </div>
 </section>
 
-<style>
-.window{padding:clamp(56px,9vw,120px) 0 0}
-.window header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 64px;align-items:end;margin-bottom:clamp(36px,5vw,72px)}
-.window h2{max-width:17ch;margin-bottom:24px}
-.wide{margin-top:clamp(20px,3vw,40px)}
-@media(max-width:820px){.window header{grid-template-columns:minmax(0,1fr)}.window .word{order:-1}}
-.does{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:34px 48px;padding:clamp(36px,5vw,64px) 0 clamp(30px,4vw,48px)}
-.does h3{font-size:24px;margin-bottom:8px}
-.does p{color:var(--muted)}
-.not{border-top:1px solid var(--line);padding:22px 0 clamp(56px,9vw,120px);max-width:none}
-</style>
-<section class="window" id="window">
+<section class="open" id="contribute">
   <div class="in">
-    <header>
-      <div>
-        <h2>Your playlists, right on the click</h2>
-        <p>What you listen to is one click away. The window stays dark and quiet, so the covers and the lyrics have the light.</p>
-      </div>
-      <p class="word"><span>oto, the sound</span><b lang="ja">音</b></p>
-    </header>
-    <figure>
-      <div class="shot"><img src="artist.webp" alt="An artist page, with the lyrics beside it, in Korean and in Latin letters" width="1600" height="941" loading="lazy"></div>
-      <div class="shot wide"><img src="lyrics.webp" alt="Lyrics in full screen, with the cover of the song beside them" width="1600" height="900" loading="lazy"></div>
-      <figcaption>The covers, photos and lyrics in these pictures belong to their owners.</figcaption>
-    </figure>
-    <div class="does">
-      <div><h3>Library</h3><p>Playlists and liked songs are kept on your computer, so they open right away. Your saved albums and the artists you follow are there too.</p></div>
-      <div><h3>Search</h3><p>Find songs, artists, albums and playlists, or look inside any list you open.</p></div>
-      <div><h3>Home</h3><p>Shelves made from your own songs, drawn again every day.</p></div>
-      <div><h3>Lyrics</h3><p>Each word lights up as it is sung, when somebody has timed it. Korean, Japanese and other alphabets can show in Latin letters too.</p></div>
-      <div><h3>Sound</h3><p>A queue with what plays next, taskbar buttons, an equalizer, media keys, and playing on your other devices.</p></div>
+    <div>
+      <h2 class="in-view">Help it grow</h2>
+      <p class="lead in-view">Suzu Music is free software, under the GPL-3.0, and made by one person. You do not need to write code to help.</p>
+      <ul class="ways">
+        <li class="in-view" style="--i:0"><a href="https://github.com/cavinatto/suzu-music/issues/new?template=problem.yml"><b>Report a problem</b><span>Tell what happened and how to see it again.</span><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></li>
+        <li class="in-view" style="--i:1"><a href="https://github.com/cavinatto/suzu-music/issues/new?template=idea.yml"><b>Suggest an idea</b><span>The best ones keep the app light.</span><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></li>
+        <li class="in-view" style="--i:2"><a href="https://lrclib.net"><b>Add missing lyrics</b><span>Suzu Music looks for them on LRCLIB, which is open to everyone.</span><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></li>
+        <li class="in-view" style="--i:3"><a href="https://github.com/cavinatto/suzu-music/blob/main/CONTRIBUTING.md"><b>Change the code</b><span>The guide shows where each thing is.</span><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></li>
+      </ul>
     </div>
-    <p class="not">It has no Daily Mix, Discover Weekly or friends' activity, because Spotify does not offer them to new apps. There is no offline listening either.</p>
+    <div class="code in-view" style="--i:2">
+      <h3>Run it without a Spotify account</h3>
+      <p>The project has a simulator with made-up songs. You need Windows 11 and <a href="https://rustup.rs">Rust</a>, with Microsoft's C++ tools.</p>
+      <ol id="code">
+        <li><span>Get the code</span><button><code>git clone https://github.com/cavinatto/suzu-music</code><em>Copy</em></button></li>
+        <li><span>Open the folder</span><button><code>cd suzu-music</code><em>Copy</em></button></li>
+        <li><span>Start the simulator</span><button><code>cargo run --example simulator</code><em>Copy</em></button></li>
+        <li><span>Open the app, in another window</span><button><code>cargo run -- --simulated</code><em>Copy</em></button></li>
+      </ol>
+    </div>
   </div>
 </section>
 
-<style>
-.install{background:var(--panel);padding:clamp(56px,9vw,120px) 0}
-.install .in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px clamp(40px,9vw,150px)}
-.install ol{grid-column:2}
-.install h2{margin-bottom:20px}
-.install .get{margin-top:28px}
-.install ol{margin:0;padding:0;list-style:none;counter-reset:s}
-.install li{counter-increment:s;display:grid;grid-template-columns:52px minmax(0,1fr);padding:20px 0;border-top:1px solid var(--line)}
-.install li::before{content:counter(s);font:400 32px/1.1 Figtree,"Segoe UI",sans-serif;color:var(--gold)}
-.install li p+p{color:var(--muted);margin-top:6px}
-@media(max-width:820px){.install .in{grid-template-columns:minmax(0,1fr)}.install ol{grid-column:1}}
-</style>
 <section class="install" id="install">
   <div class="in">
-    <p class="word left"><b lang="ja">始</b><span>hajime, the beginning</span></p>
-    <div>
+    <div class="in-view">
       <h2>Ready in a few minutes</h2>
-      <p>You need Windows 11 and Spotify Premium. No administrator needed, and it leaves as easily as it comes.</p>
+      <p class="lead">You need Windows 11 and Spotify Premium. No administrator needed, and it leaves as easily as it comes.</p>
       <a class="get" href="https://github.com/cavinatto/suzu-music/releases/latest/download/suzu-music-setup.exe">Download for Windows 11</a>
     </div>
     <ol>
-      <li><div><p>Open the file you downloaded.</p><p>It is not signed, so Windows may warn you. If you want to go on, choose More info and then Run anyway.</p></div></li>
-      <li><div><p>Let the app bring Spotify's player and pick Suzu Music in your list of devices.</p><p>The app shows where to create a free key for it. It is like a password, so never share it.</p></div></li>
-      <li><div><p>Connect your library.</p><p>You create a free Client ID on Spotify's developer page, and the app shows what to fill in. You only do this once.</p></div></li>
+      <li class="in-view"><div><p>Open the file you downloaded.</p><p>It is not signed, so Windows may warn you. If you want to go on, choose More info and then Run anyway.</p></div></li>
+      <li class="in-view"><div><p>Let the app bring Spotify's player and pick Suzu Music in your list of devices.</p><p>The app shows where to create a free key for it. It is like a password, so never share it.</p></div></li>
+      <li class="in-view"><div><p>Connect your library.</p><p>You create a free Client ID on Spotify's developer page, and the app shows what to fill in. You only do this once.</p></div></li>
     </ol>
   </div>
 </section>
 </main>
 
-<style>
-.say{position:relative;overflow:hidden;text-align:center;padding:clamp(90px,13vw,170px) 16px}
-.say svg{position:absolute;top:50%;width:min(620px,70vw);translate:0 -46%;overflow:visible}
-.say svg:first-child{left:0;transform:translateX(-52%) rotate(14deg)}
-.say svg:nth-child(2){right:0;transform:translateX(52%) rotate(-14deg)}
-.say blockquote{margin:0;position:relative}
-.say blockquote{display:inline-grid;grid-template-columns:auto auto;gap:clamp(28px,5vw,72px);align-items:end;text-align:left}
-.say [lang=ja]{order:2;writing-mode:vertical-rl;font:500 clamp(44px,6.4vw,84px)/1.1 "Shippori Mincho",serif;letter-spacing:.12em;margin:0}
-.say q{display:block;quotes:none;font:400 clamp(22px,2.5vw,33px)/1.35 Figtree,"Segoe UI",sans-serif;color:var(--text);max-width:11ch;margin-bottom:18px}
-.say cite{font:400 21px/1.4 Figtree,"Segoe UI",sans-serif;color:var(--gold)}
-footer{border-top:1px solid var(--line);padding:44px 0 56px;font-size:15px;color:var(--muted)}
-footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 56px}
-footer p+p{margin-top:12px}
-footer a{color:var(--text)}
-@media(max-width:820px){.say svg{width:270px}.say svg:first-child{transform:translateX(-80%) rotate(14deg)}.say svg:nth-child(2){transform:translateX(80%) rotate(-14deg)}}
-</style>
 <section class="say">
   <svg class="side" viewBox="0 40 480 452" aria-hidden="true"></svg><svg class="side" viewBox="0 40 480 452" aria-hidden="true"></svg>
   <blockquote><p lang="ja">秘すれば花なり</p><div><q>What is kept hidden is the flower.</q><cite>Zeami Motokiyo</cite></div></blockquote>
@@ -281,33 +383,114 @@ footer a{color:var(--text)}
         }
     };
   };
-  for (const svg of document.querySelectorAll(".side")) grow(svg)(LENGTH);
 
-  const show = grow(document.getElementById("flower")), month = document.getElementById("month");
-  const days = document.getElementById("days"), day = document.getElementById("day"), moon = document.getElementById("moon"), FIRST = 9;
-  days.append(...Array.from({ length: LENGTH }, () => document.createElement("i")));
+  const id = name => document.getElementById(name), still = document.documentElement.classList.contains("still");
+  const between = (low, n, high) => Math.min(high, Math.max(low, n));
+  // Runs step(0 to 1) for a while.
+  const move = (time, step) => {
+    if (still) return step(1);
+    let from;
+    requestAnimationFrame(function next(now) { from ??= now; const t = Math.min(1, (now - from) / time); step(1 - (1 - t) ** 3); if (t < 1) requestAnimationFrame(next); });
+  };
+  const whenSeen = (list, act, part = .2) => {
+    const eye = new IntersectionObserver(all => all.forEach(e => { if (e.isIntersecting) { eye.unobserve(e.target); act(e.target); } }), { threshold: part });
+    list.forEach(e => eye.observe(e));
+  };
+  whenSeen(document.querySelectorAll(".in-view"), e => e.classList.add("seen"));
+
+  if (still) id("motion").textContent = "Turn motion on";
+  id("motion").onclick = () => { try { localStorage.motion = still ? "on" : "off"; } catch {} scrollTo(0, 0); location.reload(); };
+
+  // The night
+  const show = grow(id("flower")), month = id("top"), stage = id("stage"), screen = id("screen"), deep = id("deep"), FIRST = 9;
+  id("days").append(...Array.from({ length: LENGTH }, () => document.createElement("i")));
   const at = heard => {
     show(heard);
-    const n = Math.round(heard);
-    [...days.children].forEach((d, i) => d.className = i < n ? "on" : "");
-    // The moon rises with the month.
-    moon.style.top = `${43 - 31 * (heard - FIRST) / (LENGTH - FIRST)}%`;
-    day.textContent = n < LENGTH ? `Day ${n}` : "A month of music";
+    const n = Math.round(heard), part = heard / LENGTH;
+    [...id("days").children].forEach((d, i) => d.className = i < n ? "on" : "");
+    id("moon").style.top = `${62 - 58 * part}%`;
+    stage.style.setProperty("--p", part * part);
+    id("day").textContent = n < LENGTH ? `Day ${n}` : "A month of music";
   };
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) at(LENGTH);
-  else {
-    let waiting = false;
-    const scroll = () => {
-      waiting = false;
-      // It is fully open a little before the page moves on.
-      const room = Math.max(1, (month.offsetHeight - innerHeight) * .82);
-      at(FIRST + (LENGTH - FIRST) * Math.min(1, Math.max(0, scrollY / room)));
-    };
-    const ask = () => { if (!waiting) { waiting = true; requestAnimationFrame(scroll); } };
-    addEventListener("scroll", ask, { passive: true });
-    addEventListener("resize", ask);
-    scroll();
-  }
+  const scatter = (where, many, make) => { for (let i = 0; i < many; i++) { const e = document.createElement("i"); make(e.style); id(where).append(e); } };
+  const any = (a, b) => a + Math.random() * (b - a);
+  scatter("stars", 46, s => { s.left = any(0, 100) + "%"; s.top = any(0, 68) + "%"; s.setProperty("--s", any(1.5, 3.5) + "px"); s.setProperty("--d", any(-4, 0) + "s"); });
+  scatter("petals", 9, s => { s.left = any(35, 118) + "%"; s.setProperty("--t", any(11, 19) + "s"); s.setProperty("--d", any(0, 9) + "s"); });
+  for (const e of id("petals").children) e.className = "petal";
+
+  let opened = still ? 1 : 0, waiting = false;
+  const scroll = () => {
+    waiting = false;
+    id("nav").className = scrollY > month.offsetHeight - innerHeight + 40 ? "on" : "";
+    if (still) return;
+    // It is fully open a little before the page moves on.
+    const room = Math.max(1, (month.offsetHeight - innerHeight) * .82);
+    if (scrollY < month.offsetHeight) at(FIRST * opened + (LENGTH - FIRST) * between(0, scrollY / room, 1));
+    screen.style.setProperty("--tilt", between(0, (deep.getBoundingClientRect().top - innerHeight * .25) / (innerHeight * .75), 1));
+  };
+  const ask = () => { if (!waiting) { waiting = true; requestAnimationFrame(scroll); } };
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
+  if (still) at(LENGTH);
+  scroll();
+  move(1800, t => { opened = t; ask(); });
+
+  // The screens of the app
+  const tabs = [...id("tabs").children];
+  tabs.forEach((tab, n) => tab.onclick = () => {
+    tabs.forEach((t, i) => { t.setAttribute("aria-pressed", i === n); screen.children[i].classList.toggle("on", i === n); });
+    deep.style.setProperty("--c", tab.dataset.c);
+    id("says").textContent = tab.dataset.says;
+  });
+
+  // The lyrics
+  const lines = [...id("lines").children], words = lines.flatMap(l => [...l.querySelectorAll("span")]), WORD = 430;
+  let word = 0, timer = 0;
+  const step = () => {
+    if (word === words.length) word = 0;
+    if (word === 0) words.forEach(w => w.className = "");
+    const w = words[word], line = w.parentElement, last = !w.nextElementSibling || w.nextElementSibling.tagName === "SMALL";
+    lines.forEach(l => l.classList.toggle("now", l === line));
+    w.style.setProperty("--t", WORD + "ms");
+    void w.offsetWidth;
+    w.className = "sung";
+    word++;
+    id("bar").style.scale = `${word / words.length} 1`;
+    timer = setTimeout(word < words.length ? step : stop, last ? WORD * 2 : WORD);
+  };
+  const face = playing => {
+    id("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+    id("play").querySelector("path").setAttribute("d", playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4l14 8-14 8z");
+  };
+  const stop = () => { clearTimeout(timer); timer = 0; face(false); };
+  const start = () => { face(true); step(); };
+  id("play").onclick = () => timer ? stop() : start();
+  id("roman").onclick = e => { const on = !id("lines").classList.toggle("plain"); e.currentTarget.setAttribute("aria-pressed", on); };
+  lines[0].classList.add("now");
+  if (!still) whenSeen([id("lines")], () => timer || word || start(), .6);
+
+  // The garden and the numbers
+  const heard = [7, 12, 21, 31, 17, 25, 10, 28, 31, 15, 28, 5], names = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const flowers = heard.map((n, i) => {
+    const box = document.createElement("div"), svg = document.createElementNS(NS, "svg"), name = document.createElement("b");
+    svg.setAttribute("viewBox", "0 40 480 452");
+    svg.setAttribute("aria-hidden", "true");
+    name.textContent = names[i];
+    box.append(svg, name, `${n} days`);
+    id("year").append(box);
+    const draw = grow(svg);
+    draw(1);
+    return t => draw(1 + (n - 1) * t);
+  });
+  whenSeen([id("year")], () => move(2400, t => flowers.forEach((f, i) => f(between(0, t * 1.6 - i * .05, 1)))));
+  whenSeen(document.querySelectorAll("[data-to]"), e => move(1400, t => e.textContent = (e.dataset.to * t).toFixed(e.dataset.to.includes(".") ? 2 : 0)), 1);
+  for (const svg of document.querySelectorAll(".side")) grow(svg)(LENGTH);
+
+  for (const b of id("code").querySelectorAll("button")) b.onclick = async () => {
+    const say = b.querySelector("em");
+    try { await navigator.clipboard.writeText(b.querySelector("code").textContent); say.textContent = "Copied"; } catch { say.textContent = "Not copied"; }
+    setTimeout(() => say.textContent = "Copy", 1600);
+  };
 }
 </script>
 </body>
