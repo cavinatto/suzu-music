@@ -5,22 +5,22 @@
 <title>Suzu Music</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="A light, quiet Windows 11 player for your Spotify playlists.">
-<meta name="theme-color" content="#120C0E">
+<meta name="theme-color" content="#000000">
 <meta property="og:title" content="Suzu Music">
 <meta property="og:description" content="A light, quiet Windows 11 player for your Spotify playlists.">
 <meta property="og:image" content="https://cavinatto.github.io/suzu-music/card.png">
 <meta property="og:url" content="https://cavinatto.github.io/suzu-music/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="bell.svg" type="image/svg+xml">
-<link rel="preload" href="gelasio.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="figtree.ttf" as="font" type="font/ttf" crossorigin>
 <style>
-@font-face{font-family:Gelasio;src:url(gelasio.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Figtree;src:url(figtree.ttf) format("truetype");font-weight:300 900;font-display:swap}
 @font-face{font-family:"Shippori Mincho";src:url(mincho.woff2) format("woff2");font-display:swap}
-:root{color-scheme:dark;--base:#120C0E;--panel:#1E1417;--line:#4D323A;--text:#F4E9E6;--muted:#C4B2B2;--gold:#D9A441;--red:#D7263D}
+:root{color-scheme:dark;--base:#000;--panel:#121212;--line:#333;--text:#FFF;--muted:#B3B3B3;--gold:#D9A441;--red:#D7263D}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:24px}
-body{margin:0;background:var(--base);color:var(--text);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Georgia,Gelasio,serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+body{margin:0;background:var(--base);color:var(--text);font:17px/1.6 Figtree,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Figtree,"Segoe UI",sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
 h2{font-size:clamp(32px,4.4vw,52px)}
 p{margin:0;max-width:62ch;text-wrap:pretty}
 a{color:var(--gold);text-underline-offset:.2em}
@@ -48,7 +48,7 @@ img{display:block;max-width:100%;height:auto}
 .top a{color:var(--muted);text-decoration:none;padding:8px 0}
 .top a:hover{color:var(--text)}
 .hello{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;gap:24px}
-.hello h1{font-size:clamp(52px,7.4vw,104px);letter-spacing:-.01em;margin:22px 0 18px;margin-left:-.04em}
+.hello h1{font-size:clamp(52px,7.4vw,104px);letter-spacing:-.03em;margin:22px 0 18px;margin-left:-.04em}
 .hello .bell{width:68px}
 .hello div>p:not(.line){font-size:clamp(18px,1.6vw,21px);max-width:34ch}
 .hello .get{margin:30px 0 14px}
@@ -58,7 +58,7 @@ img{display:block;max-width:100%;height:auto}
 .days{display:flex;gap:clamp(3px,.55vw,8px);padding:12px 0 10px}
 .days i{width:clamp(4px,.55vw,7px);aspect-ratio:1;border-radius:50%;background:var(--line)}
 .days i.on{background:var(--gold)}
-.bloom output{font-family:Georgia,Gelasio,serif;font-size:19px;padding-bottom:30px;font-variant-numeric:tabular-nums}
+.bloom output{font-family:Figtree,"Segoe UI",sans-serif;font-size:19px;padding-bottom:30px;font-variant-numeric:tabular-nums}
 @media(max-width:680px){
 .hello{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:22px;padding-top:70px;text-align:center}
 .hello .bell{width:46px;margin-inline:auto}
@@ -114,7 +114,7 @@ figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
     <p class="word"><span>hana, the flower</span><b lang="ja">花</b></p>
   </div>
   <figure class="in" style="display:block;margin-bottom:0">
-    <div class="shot"><img src="garden.webp" alt="The garden page: the flower of December, what played in it, and the flowers of the months before" width="1600" height="867" loading="lazy"></div>
+    <div class="shot"><img src="garden.webp" alt="The garden page: the flower of November open in front of the moon, and the months of the year" width="1600" height="900" loading="lazy"></div>
   </figure>
 </section>
 
@@ -127,7 +127,7 @@ figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
 .light dl div:nth-child(2){padding-top:clamp(0px,7vw,96px)}
 .light dl div:nth-child(3){padding-top:clamp(0px,14vw,192px)}
 .light dt{color:var(--muted)}
-.light dd{margin:0;font:400 clamp(48px,8vw,116px)/.95 Georgia,Gelasio,serif;white-space:nowrap}
+.light dd{margin:0;font:800 clamp(48px,8vw,116px)/.95 Figtree,"Segoe UI",sans-serif;white-space:nowrap}
 .light .note{grid-column:1/-1;font-size:15px;color:var(--muted);max-width:76ch}
 @media(max-width:820px){.light .in{grid-template-columns:minmax(0,1fr)}.light dl{grid-template-columns:minmax(0,1fr);gap:40px}.light dl div:nth-child(2){padding:0 0 0 16%}.light dl div:nth-child(3){padding:0 0 0 32%}.light dd{font-size:clamp(52px,16vw,72px)}}
 </style>
@@ -168,15 +168,15 @@ figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
       <p class="word"><span>oto, the sound</span><b lang="ja">音</b></p>
     </header>
     <figure>
-      <div class="shot"><img src="home.webp" alt="The home page, with shortcuts, recently played songs and shelves that change every day" width="1600" height="867" loading="lazy"></div>
-      <div class="shot wide"><img src="lyrics.webp" alt="Lyrics in full screen, with the cover of the song beside them" width="1600" height="867" loading="lazy"></div>
-      <figcaption>The pictures on this page use made-up songs and artists.</figcaption>
+      <div class="shot"><img src="artist.webp" alt="An artist page, with the lyrics beside it, in Korean and in Latin letters" width="1600" height="941" loading="lazy"></div>
+      <div class="shot wide"><img src="lyrics.webp" alt="Lyrics in full screen, with the cover of the song beside them" width="1600" height="900" loading="lazy"></div>
+      <figcaption>The covers, photos and lyrics in these pictures belong to their owners.</figcaption>
     </figure>
     <div class="does">
       <div><h3>Library</h3><p>Playlists and liked songs are kept on your computer, so they open right away. Your saved albums and the artists you follow are there too.</p></div>
       <div><h3>Search</h3><p>Find songs, artists, albums and playlists, or look inside any list you open.</p></div>
       <div><h3>Home</h3><p>Shelves made from your own songs, drawn again every day.</p></div>
-      <div><h3>Lyrics</h3><p>They follow the song, and fill the whole screen when you want them to.</p></div>
+      <div><h3>Lyrics</h3><p>Each word lights up as it is sung, when somebody has timed it. Korean, Japanese and other alphabets can show in Latin letters too.</p></div>
       <div><h3>Sound</h3><p>A queue with what plays next, taskbar buttons, an equalizer, media keys, and playing on your other devices.</p></div>
     </div>
     <p class="not">It has no Daily Mix, Discover Weekly or friends' activity, because Spotify does not offer them to new apps. There is no offline listening either.</p>
@@ -191,7 +191,7 @@ figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
 .install .get{margin-top:28px}
 .install ol{margin:0;padding:0;list-style:none;counter-reset:s}
 .install li{counter-increment:s;display:grid;grid-template-columns:52px minmax(0,1fr);padding:20px 0;border-top:1px solid var(--line)}
-.install li::before{content:counter(s);font:400 32px/1.1 Georgia,Gelasio,serif;color:var(--gold)}
+.install li::before{content:counter(s);font:400 32px/1.1 Figtree,"Segoe UI",sans-serif;color:var(--gold)}
 .install li p+p{color:var(--muted);margin-top:6px}
 @media(max-width:820px){.install .in{grid-template-columns:minmax(0,1fr)}.install ol{grid-column:1}}
 </style>
@@ -220,8 +220,8 @@ figure{margin:0}figcaption{color:var(--muted);font-size:15px;margin-top:14px}
 .say blockquote{margin:0;position:relative}
 .say blockquote{display:inline-grid;grid-template-columns:auto auto;gap:clamp(28px,5vw,72px);align-items:end;text-align:left}
 .say [lang=ja]{order:2;writing-mode:vertical-rl;font:500 clamp(44px,6.4vw,84px)/1.1 "Shippori Mincho",serif;letter-spacing:.12em;margin:0}
-.say q{display:block;quotes:none;font:400 clamp(22px,2.5vw,33px)/1.35 Georgia,Gelasio,serif;color:#E2D2D3;max-width:11ch;margin-bottom:18px}
-.say cite{font:400 21px/1.4 Georgia,Gelasio,serif;color:var(--gold)}
+.say q{display:block;quotes:none;font:400 clamp(22px,2.5vw,33px)/1.35 Figtree,"Segoe UI",sans-serif;color:var(--text);max-width:11ch;margin-bottom:18px}
+.say cite{font:400 21px/1.4 Figtree,"Segoe UI",sans-serif;color:var(--gold)}
 footer{border-top:1px solid var(--line);padding:44px 0 56px;font-size:15px;color:var(--muted)}
 footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:28px 56px}
 footer p+p{margin-top:12px}
@@ -239,7 +239,7 @@ footer a{color:var(--text)}
       <p>Suzu Music is an independent project. It is not made, sponsored or endorsed by Spotify, which has not reviewed or approved it and can cut its access. You use it with your own account and at your own risk. It comes with no warranty. Spotify is a trademark of Spotify AB.</p>
     </div>
     <div>
-      <p>The app has no server of its own, no ads and no tracking, and neither does this page. It talks to Spotify, to <a href="https://lrclib.net">LRCLIB</a> for the lyrics, and to GitHub for new versions. <a href="https://github.com/cavinatto/suzu-music#privacy">More on privacy</a></p>
+      <p>The app has no server of its own, no ads and no tracking, and neither does this page. It talks to Spotify, to <a href="https://betterlyrics.org">Better Lyrics</a> and <a href="https://lrclib.net">LRCLIB</a> for the lyrics, and to GitHub for new versions. <a href="https://github.com/cavinatto/suzu-music#privacy">More on privacy</a></p>
     </div>
     <div>
       <p><a href="https://github.com/cavinatto/suzu-music#help">Help</a>, <a href="https://github.com/cavinatto/suzu-music/issues">report a problem</a> or <a href="https://github.com/cavinatto/suzu-music/blob/main/THIRD-PARTY.txt">see the licenses</a> (<a href="fonts.txt">fonts</a>).</p>
