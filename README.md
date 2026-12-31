@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="images/banner.png" width="100%" alt="Suzu Music, a light, quiet player for your Spotify playlists">
+<img src="images/banner.png" width="100%" alt="Suzu Music, a light, quiet player for your Spotify playlists, with two of its screens under the moon and a red spider lily">
 
 <br><br>
 
@@ -12,7 +12,7 @@ Did Windows warn you? **[Here is why](#install)** · **[Website](https://cavinat
 
 <br>
 
-<img src="images/hero.png" width="100%" alt="NewJeans' artist page in Suzu Music, with the lyrics of How Sweet beside it, in Korean and in Latin letters">
+<img src="images/hero.png" width="100%" alt="NewJeans' artist page in Suzu Music, with Ditto in the player and its lyrics beside it, in Korean and in Latin letters">
 
 <img src="images/captions.png" width="100%" alt="Lyrics that light up word by word; a flower a month, opened by your music; and light on purpose, one 24 MB file with no browser inside">
 
@@ -90,7 +90,7 @@ keyboard. The equalizer is the one inside Soloist, Spotify's own player.
 
 <br>
 
-<img src="images/lyrics.png" width="100%" alt="The lyrics in full screen, with the cover of the album beside them">
+<img src="images/lyrics.png" width="100%" alt="The lyrics of Ditto in full screen, lit up word by word, in Korean and in Latin letters">
 
 <img src="images/shots.png" width="100%" alt="An album page, in the colour of its cover, and the garden, with the flower of November in front of the moon">
 
