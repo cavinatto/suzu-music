@@ -1,0 +1,25 @@
+name: Report a problem
+description: Something does not work as it should
+body:
+  - type: markdown
+    attributes:
+      value: Never paste your Soloist key, your Client ID or a password here. Everybody can read this page.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell what you did, what you saw and what you expected. A picture helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Suzu Music
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: always
+    attributes:
+      label: Does it always happen?
+      options: [Every time, Sometimes, Only once]

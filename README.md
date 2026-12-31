@@ -223,6 +223,12 @@ tests and leaves that file in `dist`.
 
 </details>
 
+## Contributing
+
+You do not need to write code to help. [Report a problem](https://github.com/cavinatto/suzu-music/issues/new?template=problem.yml),
+[suggest an idea](https://github.com/cavinatto/suzu-music/issues/new?template=idea.yml) or add missing lyrics to
+[LRCLIB](https://lrclib.net). To change the code, start with the [guide](CONTRIBUTING.md).
+
 ## License
 
 Suzu Music is free software under the [GNU General Public License, version 3](LICENSE), and comes with no warranty. It

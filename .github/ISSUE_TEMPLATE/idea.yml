@@ -1,0 +1,10 @@
+name: Suggest an idea
+description: Something you miss in the app
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Tell when you miss it. That helps more than how it should look.
+    validations:
+      required: true
