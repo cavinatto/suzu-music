@@ -10,9 +10,8 @@
 
 <p align="center">
   <a href="https://cavinatto.github.io/suzu-music/"><strong>Website</strong></a> ·
-  <a href="#performance">Performance</a> ·
-  <a href="#your-garden">Your garden</a> ·
   <a href="#features">Features</a> ·
+  <a href="#performance">Performance</a> ·
   <a href="#installing">Installing</a> ·
   <a href="#help">Help</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -23,7 +22,71 @@
 lily. Suzu Music is a small app written in Rust, and the sound comes from
 [Soloist](https://developer.spotify.com/documentation/soloist), Spotify's own player for other apps.
 
-![Home page](images/home.png)
+<p align="center">
+  <img src="images/artist.png" width="49%" alt="An artist page, with the lyrics beside it, in Korean and in Latin letters">
+  <img src="images/album.png" width="49%" alt="An album, in the colour of its cover, with the lyrics beside it">
+</p>
+<p align="center">
+  <img src="images/lyrics.png" width="49%" alt="Lyrics in full screen, lighting up word by word">
+  <img src="images/garden.png" width="49%" alt="The garden, with the flower of the month in front of the moon">
+</p>
+
+<p align="center"><img src="images/divider.png" alt=""></p>
+
+## Features
+
+Click one to read more.
+
+<details>
+<summary><b>Lyrics</b>: word by word, as they are sung</summary>
+<br>
+
+They sit beside the page or fill the screen. Scroll them by hand, or click a line to jump to it. Songs in Korean,
+Japanese and other alphabets can show each line in Latin letters too, and the timing can be moved up to 3 seconds
+if your headphones are late. When nobody has timed the words of a song, it lights up line by line.
+
+</details>
+<details>
+<summary><b>Your garden</b>: each month is a flower</summary>
+<br>
+
+Each day with music opens it a little more. The page also shows the artist and the song you played most, your best
+day and how much you listened, month by month.
+
+</details>
+<details>
+<summary><b>Home</b>: made from your own songs</summary>
+<br>
+
+Shortcuts to what you use, the songs on repeat, the last albums you heard and shelves that change every day.
+
+</details>
+<details>
+<summary><b>Library and search</b>: they open on the click</summary>
+<br>
+
+Playlists stay on your computer, so they open right away. Pin, hide, rename and reorder them, and see your saved
+albums and the artists you follow. Search for songs, artists, albums and playlists, or inside any list you open.
+
+</details>
+<details>
+<summary><b>Player</b>: the queue, other devices and an equalizer</summary>
+<br>
+
+See what plays next, send the music to another device, and pause or skip from the taskbar, the media keys or the
+keyboard. The equalizer is Soloist's own.
+
+</details>
+<details>
+<summary><b>What it does not have</b></summary>
+<br>
+
+- **Daily Mix, Discover Weekly and friends' activity.** Spotify does not offer them to new apps.
+- **Every song list of other people's playlists.** Spotify may keep the list from other apps. The playlist
+  still plays whole.
+- **Offline listening.**
+
+</details>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -39,36 +102,6 @@ graphics card, and the whole app is a single 24 MB file.
 
 <sub>Averages over 2 minutes of use on Windows 11 with an Intel Core i7-13620H, version 0.2.0,
 December 29, 2026. Memory is counted the way Task Manager does. At most, the app used 41 MB and 0.51%.</sub>
-
-<p align="center"><img src="images/divider.png" alt=""></p>
-
-## Your garden
-
-Each month is a flower, and each day with music opens it a little more.
-
-![Your garden](images/garden.png)
-
-<p align="center"><img src="images/divider.png" alt=""></p>
-
-## Features
-
-- **Library** that opens on the click, because your playlists stay on your computer. Your saved albums and
-  the artists you follow are there too.
-- **Search** for songs, artists, albums and playlists, and inside any list you open.
-- **Queue** that shows what plays next.
-- **Home** made from your own songs, different every day.
-- **Lyrics** that follow the song, also in [full screen](images/lyrics.png).
-- **Taskbar buttons** to pause and skip without opening the window.
-- **Equalizer**, media keys, other devices and keyboard shortcuts.
-
-### What it does not have
-
-- **Daily Mix, Discover Weekly and friends' activity.** Spotify does not offer them to new apps.
-- **Every song list of other people's playlists.** Spotify may keep the list from other apps. The playlist
-  still plays whole.
-- **Offline listening.**
-
-<sub>The pictures use made-up songs and artists.</sub>
 
 <p align="center"><img src="images/divider.png" alt=""></p>
 
@@ -117,9 +150,9 @@ No server of its own, no ads, no tracking.
 
 - **On your computer:** the login, in the Windows vault, and your playlists and history, until you
   log out.
-- **What leaves it:** the app talks to Spotify, to [LRCLIB](https://lrclib.net) for the lyrics (it
-  gets the song's name, artist, album and length), and to GitHub to look for new versions, which
-  you can turn off.
+- **What leaves it:** the app talks to Spotify, to [Better Lyrics](https://betterlyrics.org) and
+  [LRCLIB](https://lrclib.net) for the lyrics (they get the song's name, artist, album and length), and to
+  GitHub to look for new versions, which you can turn off.
 
 Questions about your data can go to the [issues page](https://github.com/cavinatto/suzu-music/issues).
 
