@@ -1,0 +1,3517 @@
+import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import "../assets/Figtree.ttf";
+
+export struct Item { name: string, artist: string, duration: string, uri: string, cover: string, album: string, added: string, artist-uri: string, album-uri: string, position: int, is-song: bool }
+
+export struct List { id: string, name: string, detail: string, owner: string, thumb: string, cover: string, own: bool, pinned: bool, hidden: bool }
+
+export struct LyricWord { text: string, space: bool }
+
+export struct Device { name: string, kind: string, active: bool }
+
+export global Covers {
+    pure callback get-cover(url: string, side: float, radius: float, received: int) -> image;
+    /// The cover's own colour, dark enough for white letters. Transparent until the cover arrives.
+    pure callback tone(url: string, received: int) -> color;
+    in-out property <int> received;
+    /// The app's flower as a picture. Slint would draw the SVG again whenever something moves over it.
+    in property <image> flower;
+}
+
+/// What can be done with a song or playlist, from any list.
+export global Actions {
+    /// Changes when the liked songs change, so the hearts look again.
+    in-out property <int> likes;
+    pure callback is-liked(uri: string, likes: int) -> bool;
+    pure callback link-of(uri: string) -> string;
+    callback toggle-like(string);
+    callback add-to-queue(string);
+    callback open-in-spotify(string);
+    /// Ask the window to do it.
+    callback copy(string);
+}
+
+// Look A, night garden.
+global Palette {
+    out property <color> base: #000000;
+    out property <color> panel: #121212;
+    /// What sits on a panel: buttons, boxes, fields.
+    out property <color> raised: #1F1F1F;
+    out property <color> border: #2E2E2E;
+    out property <color> rail: #333333;
+    out property <color> red: #D7263D;
+    out property <color> text: #FFFFFF;
+    out property <color> muted: #B3B3B3;
+    /// Only for what is switched on, and for where the keyboard is.
+    out property <color> gold: #D9A441;
+}
+
+/// Small text and symbols. Slint draws letters without the help Windows gives small sizes,
+/// so thin strokes fade. A hairline in the same colour keeps them whole.
+component SmallText inherits Text {
+    color: Palette.muted;
+    font-size: 13px;
+    stroke: root.color;
+    stroke-width: 0.125px;
+}
+
+component IconButton {
+    in property <image> icon;
+    in property <string> tip;
+    in property <bool> usable: true;
+    in property <bool> primary;
+    /// White with a black symbol, for the player.
+    in property <bool> pale;
+    /// A button that stays on or off.
+    in property <bool> toggles;
+    in property <bool> is-active;
+    out property <bool> lit: touch.has-hover || focus-scope.has-focus;
+    callback clicked;
+    in property <length> size: primary ? 44px : 36px;
+    width: size;
+    height: size;
+    opacity: usable ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-enabled: usable;
+    accessible-checkable: toggles;
+    accessible-checked: is-active;
+    accessible-action-default => { if usable { clicked(); } }
+    Rectangle {
+        border-radius: self.width / 2;
+        background: pale ? Palette.text : primary ? Palette.red : transparent;
+        animate background { duration: 120ms; }
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: Palette.gold;
+    }
+    Image {
+        source: icon;
+        colorize: pale ? Palette.panel : is-active ? Palette.gold : primary || touch.has-hover ? Palette.text : Palette.muted;
+        width: primary ? size / 2 : 22px;
+        height: self.width;
+    }
+    if is-active: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Palette.gold; }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+        }
+    }
+}
+
+/// Text that opens the artist or album page. Only the text itself takes the click.
+component LinkText {
+    in property <string> label;
+    in property <bool> usable;
+    in property <length> text-size: 13px;
+    in property <color> tint: Palette.muted;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked;
+    accessible-role: button;
+    accessible-enabled: usable;
+    accessible-label: label;
+    accessible-action-default => { if usable { clicked(); } }
+    HorizontalLayout {
+        tip := SmallText { text: label; color: touch.has-hover ? Palette.text : tint; font-size: text-size; overflow: elide; vertical-alignment: center; }
+    }
+    /// Right click, at this place in the window.
+    callback menu(length, length);
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
+        x: 0;
+        width: min(root.width, tip.preferred-width);
+        enabled: usable;
+        mouse-cursor: pointer;
+        clicked => { clicked(); }
+    }
+}
+
+component TextButton {
+    in property <string> label;
+    /// What the screen reader says.
+    in property <string> tip: label;
+    in property <bool> usable: true;
+    in property <bool> primary;
+    callback clicked;
+    height: 32px;
+    opacity: usable ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-enabled: usable;
+    accessible-action-default => { if usable { clicked(); } }
+    Rectangle {
+        border-radius: 16px;
+        background: primary ? Palette.red : white.with-alpha(touch.has-hover ? 0.16 : 0.08);
+        animate background { duration: 120ms; }
+        border-width: 1px;
+        border-color: focus-scope.has-focus ? Palette.gold : transparent;
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        SmallText { text: label; color: Palette.text; vertical-alignment: center; }
+    }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+        }
+    }
+}
+/// One choice out of a few, side by side. Shrinks before it gets cut.
+component Chip {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> tint: Palette.gold;
+    in property <color> ink: Palette.base;
+    callback clicked;
+    height: 30px;
+    min-width: 44px;
+    preferred-width: words.preferred-width + 26px;
+    max-width: words.preferred-width + 26px;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: 15px;
+        background: on ? tint : touch.has-hover ? Palette.text.with-alpha(0.2) : Palette.text.with-alpha(0.09);
+        animate background { duration: 120ms; }
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: on ? Palette.text : Palette.gold;
+    }
+    words := SmallText { width: 100%; text: label; color: on ? ink : Palette.text; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+/// Name of one side of the panel, next to the other.
+component PaneTitle {
+    in property <string> label;
+    in property <bool> on;
+    callback clicked;
+    width: words.preferred-width + 14px;
+    height: 32px;
+    accessible-role: tab;
+    accessible-label: label;
+    accessible-item-selected: on;
+    accessible-action-default => { clicked(); }
+    Rectangle { border-radius: 6px; border-width: focus-scope.has-focus ? 1px : 0px; border-color: Palette.gold; }
+    words := Text { x: 7px; height: 100%; text: label; color: Palette.text.with-alpha(on ? 1 : touch.has-hover ? 0.85 : 0.55); font-size: 16px; font-weight: 700; vertical-alignment: center; }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+component Notice {
+    in property <string> label;
+    in property <string> button-label;
+    callback clicked;
+    accessible-role: text;
+    accessible-label: label;
+    Rectangle {
+        background: Palette.panel;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Palette.gold;
+    }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Text { text: label; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        if button-label != "": VerticalLayout { alignment: center; TextButton { label: button-label; clicked => { root.clicked(); } } }
+    }
+}
+
+/// The whole cover, as Spotify asks. Only cards put something on top: the play button, under the pointer.
+component Cover {
+    in property <string> url;
+    in property <length> side;
+    /// Size to download, when `side` is still changing.
+    in property <length> photo-side: side;
+    in property <length> radius: 4px;
+    /// Another address of the same picture, to show until this one arrives.
+    in property <string> meanwhile;
+    property <image> wanted: Covers.get-cover(url, photo-side / 1px, radius / 1px, Covers.received);
+    property <image> image-url: wanted.width > 0 || meanwhile == "" ? wanted : Covers.get-cover(meanwhile, photo-side / 1px, radius / 1px, Covers.received);
+    width: side;
+    height: side;
+    if image-url.width == 0: Rectangle { background: Palette.rail; border-radius: radius; }
+    Image { source: image-url; width: 100%; height: 100%; image-fit: contain; }
+}
+
+/// Symbols from the Windows 11 icon font.
+global Glyphs {
+    out property <string> font: "Segoe Fluent Icons";
+    out property <string> house: "\u{E80F}";
+    out property <string> magnifier: "\u{E721}";
+    out property <string> person: "\u{E77B}";
+    out property <string> go-back: "\u{E72B}";
+    out property <string> go-forward: "\u{E72A}";
+    out property <string> minimize: "\u{E921}";
+    out property <string> toggle-maximized: "\u{E922}";
+    out property <string> restore: "\u{E923}";
+    out property <string> close: "\u{E8BB}";
+    out property <string> sidebar: "\u{E700}";
+    out property <string> heart: "\u{EB51}";
+    out property <string> full-heart: "\u{EB52}";
+    out property <string> add: "\u{E710}";
+    out property <string> pin: "\u{E718}";
+    out property <string> lyrics: "\u{E720}";
+    out property <string> devices: "\u{E772}";
+    out property <string> play: "\u{E768}";
+    out property <string> pause: "\u{E769}";
+    out property <string> low-sound: "\u{E993}";
+    out property <string> sound: "\u{E994}";
+    out property <string> mute: "\u{E74F}";
+    out property <string> list: "\u{EA37}";
+    out property <string> album: "\u{E93C}";
+    out property <string> link: "\u{E71B}";
+    out property <string> open: "\u{E8A7}";
+    out property <string> remove: "\u{E738}";
+    out property <string> up: "\u{E74A}";
+    out property <string> down: "\u{E74B}";
+    out property <string> unpin: "\u{E77A}";
+    out property <string> hide: "\u{ED1A}";
+    out property <string> view: "\u{E890}";
+    out property <string> more: "\u{E70D}";
+    out property <string> chosen: "\u{E73E}";
+    out property <string> solid-play: "\u{F5B0}";
+    out property <string> solid-pause: "\u{F8AE}";
+    out property <string> dots: "\u{E712}";
+    out property <string> settings: "\u{E713}";
+    out property <string> rename: "\u{E8AC}";
+    out property <string> delete: "\u{E74D}";
+    out property <string> history: "\u{E81C}";
+    out property <string> leave-full-screen: "\u{E73F}";
+    out property <string> enter-full-screen: "\u{E740}";
+    out property <string> check: "\u{E73E}";
+}
+
+/// Top bar button, with a symbol.
+component BarButton {
+    in property <string> glyph;
+    /// In place of the glyph.
+    in property <image> picture;
+    /// Shows its name below, with the pointer on it.
+    in property <bool> named;
+    in property <string> tip;
+    in property <bool> usable: true;
+    in property <bool> active;
+    in property <length> text-size: 16px;
+    in property <color> lit-tint: Palette.gold;
+    in property <color> back: transparent;
+    out property <bool> lit: touch.has-hover || focus-scope.has-focus;
+    callback clicked;
+    width: 36px;
+    height: 36px;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-enabled: usable;
+    accessible-action-default => { if usable { clicked(); } }
+    Rectangle {
+        border-radius: self.width / 2;
+        background: usable && touch.has-hover && back.alpha > 0 ? Palette.rail : back;
+        animate background { duration: 120ms; }
+        border-width: focus-scope.has-focus ? 1px : 0px;
+        border-color: Palette.gold;
+    }
+    SmallText {
+        text: glyph;
+        font-family: Glyphs.font;
+        font-size: text-size;
+        color: active ? lit-tint : !usable ? Palette.rail : touch.has-hover ? Palette.text : Palette.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if picture.width > 0: Image { source: picture; width: 20px; height: 20px; }
+    if named && touch.has-hover: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height + 6px;
+        width: name.preferred-width + 20px;
+        height: 28px;
+        border-radius: 8px;
+        background: Palette.panel;
+        border-width: 1px;
+        border-color: Palette.border;
+        name := SmallText { text: tip; color: Palette.text; }
+    }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+        }
+    }
+}
+
+/// Heart that shows and changes whether the song is liked.
+component Heart inherits BarButton {
+    in property <string> uri;
+    property <bool> liked: Actions.is-liked(uri, Actions.likes);
+    out property <bool> on: liked;
+    width: 30px;
+    height: 30px;
+    glyph: liked ? Glyphs.full-heart : Glyphs.heart;
+    lit-tint: Palette.red;
+    active: liked;
+    tip: liked ? "Remove from Liked Songs" : "Save to Liked Songs";
+    clicked => { Actions.toggle-like(uri); }
+}
+
+component SidebarItem {
+    in property <string> label;
+    in property <string> detail;
+    in property <string> photo;
+    /// Liked Songs has no photo on Spotify: it uses a heart.
+    in property <bool> heart;
+    /// Artists.
+    in property <bool> round;
+    in property <bool> active;
+    in property <bool> pinned;
+    /// Hidden playlists look faded when the person asks to see them.
+    in property <bool> faded;
+    callback clicked;
+    /// Right click or the Menu key, at this place in the window.
+    callback menu(length, length);
+    opacity: faded ? 0.55 : 1;
+    /// Only words, without a cover.
+    in property <bool> plain;
+    height: plain ? 38px : 56px;
+    accessible-role: tab;
+    accessible-label: detail != "" ? label + ", " + detail : label;
+    accessible-item-selected: active;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: 6px;
+        background: active ? white.with-alpha(0.1) : touch.has-hover ? white.with-alpha(0.05) : transparent;
+        animate background { duration: 120ms; }
+        border-width: focus-scope.has-focus ? 1px : 0px;
+        border-color: Palette.gold;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        if heart: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 4px;
+                background: @linear-gradient(150deg, #5B1A2A, #1E1417);
+                Image { source: @image-url("../assets/heart.svg"); width: 24px; height: 24px; }
+            }
+        }
+        if !heart && !plain: VerticalLayout { alignment: center; Cover { url: photo; side: 44px; radius: round ? 22px : 4px; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: label; color: active ? Palette.text : Palette.text.with-alpha(0.85); font-weight: 600; overflow: elide; }
+            if detail != "": SmallText { text: detail; overflow: elide; }
+        }
+        if pinned: SmallText { text: Glyphs.pin; font-family: Glyphs.font; font-size: 12px; color: Palette.gold; vertical-alignment: center; }
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            if e.text == Key.Menu { menu(self.absolute-position.x + 40px, self.absolute-position.y + self.height); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            }
+        }
+    }
+}
+
+/// Of the home page. `kind` is 0 for songs, 1 for albums, 2 for artists and 3 for songs in columns.
+export struct HomeShelf { heading: string, kind: int, items: [Item] }
+export struct HomeShortcut { name: string, cover: string, tab: int, address: string }
+
+/// A way back to something, at the top of the home page.
+component ShortcutTile {
+    in property <HomeShortcut> shortcut;
+    in property <bool> playable;
+    callback clicked;
+    callback played;
+    height: 60px;
+    accessible-role: button;
+    accessible-label: shortcut.name;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        background: white.with-alpha(touch.has-hover ? 0.16 : 0.09);
+        animate background { duration: 120ms; }
+        border-radius: 6px;
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: Palette.gold;
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+            HorizontalLayout {
+                padding-right: 14px;
+                spacing: 14px;
+                if shortcut.tab == 1: Rectangle {
+                    width: 60px;
+                    height: 60px;
+                    border-top-left-radius: 6px;
+                    border-bottom-left-radius: 6px;
+                    background: @linear-gradient(150deg, #5B1A2A, #1E1417);
+                    Image { source: @image-url("../assets/heart.svg"); width: 24px; height: 24px; }
+                }
+                if shortcut.tab != 1: Cover { url: shortcut.cover; side: 60px; radius: 6px; }
+                Text { horizontal-stretch: 1; text: shortcut.name; color: Palette.text; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                VerticalLayout { alignment: center; play-button := IconButton { primary: true; size: 38px; icon: @image-url("../assets/icons/play.svg"); tip: "Play " + shortcut.name; usable: playable; opacity: touch.has-hover || self.lit ? 1 : 0; clicked => { played(); } } }
+            }
+        }
+    }
+}
+
+component Card {
+    in property <Item> item;
+    in property <bool> round;
+    in property <bool> active;
+    in property <bool> usable;
+    in property <bool> playable;
+    callback clicked;
+    callback played;
+    callback artist-clicked;
+    width: 160px;
+    accessible-role: button;
+    accessible-label: item.name + ", " + item.artist;
+    accessible-enabled: usable;
+    accessible-action-default => { if usable { clicked(); } }
+    if touch.has-hover || focus-scope.has-focus: Rectangle { x: -10px; y: -10px; width: 180px; height: root.height + 10px; border-radius: 6px; background: white.with-alpha(0.07); border-width: focus-scope.has-focus ? 1px : 0px; border-color: Palette.gold; }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+            VerticalLayout {
+                alignment: start;
+                spacing: 6px;
+                Rectangle {
+                    width: 160px;
+                    height: 160px;
+                    Cover { url: item.cover; side: 160px; radius: round ? 80px : 6px; }
+                    play-button := IconButton { x: 160px - 52px; y: 160px - 52px; primary: true; size: 44px; icon: @image-url("../assets/icons/play.svg"); tip: "Play " + item.name; usable: playable; opacity: touch.has-hover || self.lit ? 1 : 0; clicked => { played(); } }
+                }
+                Text { text: item.name; color: active ? #FF7284 : Palette.text; font-weight: 600; overflow: elide; }
+                if item.artist != "": LinkText { label: item.artist; usable: item.artist-uri != ""; clicked => { artist-clicked(); } }
+            }
+        }
+    }
+}
+
+component Shelf {
+    in property <string> heading;
+    in property <[Item]> items;
+    in property <bool> round;
+    /// There are others to download, with the button that goes forward.
+    in property <bool> more;
+    callback load-more;
+    /// Far from the screen, it keeps its place and nothing else.
+    in property <bool> near: true;
+    in property <string> active-uri;
+    in property <bool> usable;
+    in property <bool> playable;
+    callback clicked(int);
+    callback played(int);
+    callback artist-clicked(int);
+    function walk(d: length) {
+        track.content-x = clamp(track.content-x + d, min(0px, track.width - track.content-width), 0px);
+    }
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: heading; color: Palette.text; font-size: 21px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            TextButton { label: "‹"; tip: heading + ", back"; usable: track.content-x < 0px; clicked => { walk(track.width * 0.8); } }
+            TextButton { label: "›"; tip: heading + ", forward"; usable: more || track.content-x > track.width - track.content-width; clicked => { if more { load-more(); } walk(-track.width * 0.8); } }
+        }
+        Rectangle {
+            height: 212px;
+            // A little larger than its place, for the light around a card.
+            track := Flickable {
+                x: -10px;
+                y: -10px;
+                width: parent.width + 20px;
+                height: 232px;
+                content-width: items.length * 180px;
+                animate content-x { duration: 180ms; easing: ease-out; }
+                property <int> first: clamp(floor(-self.content-x / 180px), 0, max(0, items.length - 1));
+                property <int> fitting: near ? clamp(items.length - first, 0, ceil(self.width / 180px) + 1) : 0;
+                for k in track.fitting: Card {
+                    property <int> i: track.first + k;
+                    property <Item> item-here: items[i];
+                    x: 10px + i * 180px;
+                    y: 10px;
+                    height: 212px;
+                    item: item-here;
+                    round: root.round;
+                    usable: root.usable;
+                    active: item-here.uri == active-uri;
+                    playable: root.playable;
+                    clicked => { root.clicked(i); }
+                    played => { root.played(i); }
+                    artist-clicked => { root.artist-clicked(i); }
+                }
+            }
+        }
+    }
+}
+
+/// A song in little room: the home page's columns and the queue.
+component SongTile {
+    in property <Item> item;
+    in property <bool> clickable;
+    in property <bool> active;
+    in property <bool> show-duration;
+    callback clicked;
+    callback artist-clicked;
+    /// Right click or the Menu key, at this place in the window.
+    callback menu(length, length);
+    height: 56px;
+    accessible-role: list-item;
+    accessible-label: item.name + ", " + item.artist;
+    accessible-item-selected: active;
+    accessible-action-default => { if clickable { clicked(); } }
+    Rectangle {
+        border-radius: 8px;
+        background: touch.has-hover ? Palette.text.with-alpha(0.06) : transparent;
+        animate background { duration: 120ms; }
+        border-width: focus-scope.has-focus ? 1px : 0px;
+        border-color: Palette.gold;
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if clickable && (e.text == " " || e.text == Key.Return) { clicked(); return accept; }
+            if e.text == Key.Menu { menu(self.absolute-position.x + 60px, self.absolute-position.y + self.height); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            mouse-cursor: clickable ? pointer : default;
+            clicked => { if clickable { root.clicked(); } }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Cover { url: item.cover; side: 44px; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: item.name; color: active ? #FF7284 : Palette.text; font-weight: 600; overflow: elide; }
+            if item.artist != "": LinkText { label: item.artist; usable: item.artist-uri != ""; clicked => { artist-clicked(); } menu(x, y) => { root.menu(x, y); } }
+        }
+        if show-duration && item.added != "": SmallText { text: item.added; vertical-alignment: center; }
+        if show-duration: SmallText { text: item.duration; vertical-alignment: center; }
+    }
+}
+
+component SongRow {
+    in property <Item> item;
+    in property <bool> clickable;
+    in property <bool> active;
+    /// The song the person came for.
+    in property <bool> marked;
+    in property <int> number;
+    in property <bool> show-album;
+    in property <bool> show-date;
+    in property <bool> show-cover: true;
+    in property <bool> playing;
+    /// The playlist is in its original order, so songs can be moved.
+    in property <bool> movable;
+    /// Where a dragged song would land: above or below this row.
+    in property <bool> drop-above;
+    in property <bool> drop-below;
+    in property <bool> being-dragged;
+    callback clicked;
+    /// Plays or pauses the song of this row, which is the one playing.
+    callback toggled;
+    callback artist-clicked;
+    callback album-clicked;
+    /// Right click or the Menu key, at this place in the window.
+    callback menu(length, length);
+    /// How far the pointer is from the top of this row.
+    callback dragged(length);
+    callback dropped;
+    property <bool> dragging;
+    property <bool> held;
+    height: 52px;
+    opacity: being-dragged ? 0.45 : 1;
+    accessible-role: list-item;
+    accessible-label: item.name + ", " + item.artist;
+    accessible-item-selected: active;
+    accessible-action-default => { if clickable { clicked(); } }
+    Rectangle {
+        border-radius: 4px;
+        background: white.with-alpha(touch.has-hover ? 0.1 : 0);
+        animate background { duration: 120ms; }
+        border-width: marked || focus-scope.has-focus ? 1px : 0px;
+        border-color: Palette.gold;
+    }
+    focus-scope := FocusScope {
+        enabled: clickable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            if e.text == Key.Menu { menu(self.absolute-position.x + 60px, self.absolute-position.y + self.height); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            mouse-cursor: dragging ? move : clickable ? pointer : default;
+            clicked => { if clickable && !dragging { root.clicked(); } }
+            pointer-event(e) => {
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down { dragging = false; held = true; }
+                if e.kind == PointerEventKind.up { held = false; }
+                if e.kind == PointerEventKind.up && dragging { dropped(); }
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.up { menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            }
+            moved => {
+                if movable && held && (dragging || abs(self.mouse-y - self.pressed-y) > 8px) {
+                    dragging = true;
+                    dragged(self.mouse-y);
+                }
+            }
+            // Inside, so the row stays lit while the pointer is on a link or a button.
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 14px;
+                // The pointer trades the number for a symbol, and so does the song playing.
+                if number > 0: Rectangle {
+                    width: 34px;
+                    if !touch.has-hover && !(active && playing): SmallText { width: 100%; height: 100%; text: number; font-size: 14px; horizontal-alignment: right; vertical-alignment: center; color: active ? #FF7284 : Palette.muted; }
+                    if !touch.has-hover && active && playing: Rectangle {
+                        for tall[i] in [8px, 13px, 10px]: Rectangle { x: parent.width - 13px + i * 5px; y: parent.height / 2 + 6px - tall; width: 3px; height: tall; background: #FF7284; }
+                    }
+                    if touch.has-hover && clickable: SmallText { width: 100%; height: 100%; text: active && playing ? Glyphs.solid-pause : Glyphs.solid-play; font-family: Glyphs.font; horizontal-alignment: right; vertical-alignment: center; color: Palette.text; }
+                    if active && clickable: TouchArea { mouse-cursor: pointer; clicked => { toggled(); } }
+                }
+                if show-cover: VerticalLayout { alignment: center; Cover { url: item.cover; side: 40px; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: item.name; color: active ? #FF7284 : Palette.text; font-weight: 600; overflow: elide; }
+                    if item.artist != "": LinkText { label: item.artist; usable: item.artist-uri != ""; clicked => { artist-clicked(); } menu(x, y) => { root.menu(x, y); } }
+                }
+                if show-album: LinkText { label: item.album; width: 220px; text-size: 13px; usable: item.album-uri != ""; clicked => { album-clicked(); } menu(x, y) => { root.menu(x, y); } }
+                if show-date: SmallText { text: item.added; width: 110px; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    width: 30px;
+                    // Always there for the keyboard and the screen reader, but only drawn when it matters.
+                    heart := Heart { uri: item.uri; visible: item.is-song; opacity: self.on || touch.has-hover || self.lit ? 1 : 0; }
+                }
+                SmallText { text: item.duration; width: 56px; horizontal-alignment: right; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    width: 30px;
+                    more := BarButton { width: 30px; height: 30px; glyph: Glyphs.dots; tip: "More for " + item.name; opacity: touch.has-hover || self.lit ? 1 : 0; clicked => { root.menu(self.absolute-position.x, self.absolute-position.y + self.height); } }
+                }
+            }
+        }
+    }
+    if drop-above: Rectangle { y: -1px; height: 2px; background: Palette.gold; }
+    if drop-below: Rectangle { y: parent.height - 1px; height: 2px; background: Palette.gold; }
+}
+
+component Bar {
+    in property <float> value;
+    in property <color> tint;
+    in property <string> tip;
+    in property <bool> usable: true;
+    /// Reports while dragging, or only on release.
+    in property <bool> live;
+    /// Always shows the round handle, not only under the pointer.
+    in property <bool> knob;
+    callback adjusted(float);
+    property <float> dragged;
+    property <float> shown: touch.pressed ? dragged : value;
+    function at-mouse() -> float { clamp(touch.mouse-x / root.width, 0, 1) }
+    height: 20px;
+    horizontal-stretch: 1;
+    opacity: usable ? 1 : 0.4;
+    accessible-role: slider;
+    accessible-label: tip;
+    accessible-value: round(shown * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 5;
+    accessible-action-increment => { adjusted(min(1, value + 0.05)); }
+    accessible-action-decrement => { adjusted(max(0, value - 0.05)); }
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Palette.rail;
+        Rectangle {
+            x: 0;
+            width: parent.width * shown;
+            border-radius: 2px;
+            background: tint;
+        }
+    }
+    Rectangle {
+        x: (parent.width - self.width) * shown;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: Palette.text;
+        visible: knob || touch.has-hover || touch.pressed || focus-scope.has-focus;
+    }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == Key.RightArrow { adjusted(min(1, value + 0.05)); return accept; }
+            if e.text == Key.LeftArrow { adjusted(max(0, value - 0.05)); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                    dragged = at-mouse();
+                    if live { adjusted(dragged); }
+                }
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && !live { adjusted(dragged); }
+            }
+            moved => {
+                dragged = at-mouse();
+                if live { adjusted(dragged); }
+            }
+        }
+    }
+}
+
+/// Column title. A click sorts the list and shows the arrow.
+component ColumnTitle {
+    in property <string> label;
+    in property <bool> usable;
+    in property <bool> selected;
+    in property <bool> descending;
+    /// Swaps the arrows, for a column that starts from the end.
+    in property <bool> flipped;
+    in property <TextHorizontalAlignment> align: left;
+    property <bool> lit: usable && (selected || touch.has-hover || focus-scope.has-focus);
+    callback clicked;
+    accessible-role: button;
+    accessible-enabled: usable;
+    accessible-label: !usable ? label : selected ? "Sorted by " + label + (descending ? ", high to low" : ", low to high") : "Sort by " + label;
+    accessible-action-default => { if usable { clicked(); } }
+    SmallText {
+        width: 100%;
+        height: 100%;
+        text: usable && selected ? label + (descending == flipped ? " ▼" : " ▲") : label;
+        color: lit ? Palette.text : Palette.muted;
+        horizontal-alignment: align;
+        vertical-alignment: center;
+    }
+    focus-scope := FocusScope {
+        enabled: usable;
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            enabled: usable;
+            mouse-cursor: pointer;
+            clicked => { clicked(); }
+        }
+    }
+}
+
+/// The titles above the songs. Only playlists and Liked Songs can be sorted.
+component ColumnTitles {
+    in property <bool> sortable;
+    in property <bool> show-album;
+    in property <int> column;
+    in property <bool> descending;
+    callback sort(int);
+    height: 34px;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 14px;
+        ColumnTitle { label: "#"; width: 34px; align: right; usable: sortable; selected: column == 0; descending: descending; clicked => { sort(0); } }
+        ColumnTitle { label: "Title"; horizontal-stretch: 1; usable: sortable; selected: column == 1; descending: descending; clicked => { sort(1); } }
+        if show-album: ColumnTitle { label: "Album"; width: 220px; usable: sortable; selected: column == 2; descending: descending; clicked => { sort(2); } }
+        // Its first click brings the newest songs, with the same arrow as the others.
+        if sortable: ColumnTitle { label: "Date added"; width: 110px; usable: sortable; selected: column == 3; descending: descending; flipped: true; clicked => { sort(3); } }
+        Rectangle { width: 30px; }
+        ColumnTitle { label: "Time"; width: 56px; align: right; usable: sortable; selected: column == 4; descending: descending; clicked => { sort(4); } }
+        Rectangle { width: 30px; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+}
+
+/// Invisible until the pointer is over it, then a line that can be dragged.
+component DragLine {
+    /// Moves up and down instead of sideways.
+    in property <bool> flat;
+    callback started;
+    /// How far the pointer went from where it picked up the line.
+    callback dragged(length, length);
+    callback ended;
+    Rectangle {
+        width: flat ? parent.width : 2px;
+        height: flat ? 2px : parent.height;
+        border-radius: 1px;
+        background: #8A5663;
+        visible: touch.has-hover || touch.pressed;
+    }
+    touch := TouchArea {
+        mouse-cursor: flat ? ns-resize : ew-resize;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down { started(); }
+            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { ended(); }
+        }
+        moved => { dragged(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+    }
+}
+
+/// Large cover, name and one line of details, at the top of a page.
+component PageHead {
+    in property <string> cover;
+    /// Liked Songs uses the heart.
+    in property <bool> heart;
+    in property <string> heading;
+    /// What it is, above the name.
+    in property <string> kind;
+    in property <length> side;
+    in property <length> photo-side;
+    /// Artists have a round photo, as everywhere else.
+    in property <bool> round;
+    /// Another address of the same picture, to show until `cover` arrives.
+    in property <string> meanwhile;
+    height: side;
+    HorizontalLayout {
+        spacing: round ? 30px : 24px;
+        if heart: Rectangle {
+            width: side;
+            border-radius: 6px;
+            background: @linear-gradient(150deg, #5B1A2A, #1E1417);
+            Image { source: @image-url("../assets/heart.svg"); width: side / 2; height: side / 2; }
+        }
+        if !heart: Cover { url: root.cover; meanwhile: root.meanwhile; side: root.side; photo-side: root.photo-side; radius: round ? root.photo-side / 2 : 4px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: round ? center : end;
+            spacing: side > 180px ? 12px : 4px;
+            if kind != "": Text { text: kind; color: Palette.text; font-weight: 600; }
+            Text {
+                text: heading;
+                color: Palette.text;
+                font-weight: 800;
+                // Long names get smaller before they are cut.
+                font-size: clamp((root.width - side - 24px) / max(5, heading.character-count) * 1.7, 26px, side > 180px ? 80px : 46px);
+                overflow: elide;
+            }
+            @children
+        }
+    }
+}
+
+/// The flower behind the whole window, at the same place wherever it is drawn from.
+component Flower inherits Image {
+    source: Covers.flower;
+    width: 640px;
+    height: 720px;
+}
+
+/// Field without a frame, so the top bar draws its own.
+component TextField inherits Rectangle {
+    in property <string> hint;
+    in property <bool> enabled <=> input.enabled;
+    in-out property <string> text <=> input.text;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+    clip: true;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: hint;
+    accessible-value <=> input.text;
+    accessible-enabled: enabled;
+    accessible-action-set-value(v) => { input.text = v; edited(v); }
+    if input.text == "" && input.preedit-text == "": Text { width: 100%; height: 100%; text: hint; color: Palette.muted; vertical-alignment: center; overflow: elide; }
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem { title: "Cut"; enabled: input.has-selection; activated => { input.cut(); } }
+            MenuItem { title: "Copy"; enabled: input.has-selection; activated => { input.copy(); } }
+            MenuItem { title: "Paste"; activated => { input.paste(); } }
+        }
+        input := TextInput {
+            // Text longer than the field moves along with the cursor.
+            property <length> scroll-x;
+            x: min(0px, max(parent.width - self.width, scroll-x));
+            width: max(parent.width, self.preferred-width + 2px);
+            height: 100%;
+            single-line: true;
+            vertical-alignment: center;
+            color: Palette.text;
+            selection-background-color: Palette.red;
+            selection-foreground-color: Palette.text;
+            accessible-role: none;
+            cursor-position-changed(p) => {
+                if p.x + scroll-x < 0 { scroll-x = -p.x; }
+                else if p.x + scroll-x > parent.width - 2px { scroll-x = parent.width - 2px - p.x; }
+            }
+            accepted => { root.accepted(self.text); }
+            edited => { root.edited(self.text); }
+        }
+    }
+}
+
+/// Minimize, maximize and close, with Windows' measurements.
+component WindowButton {
+    in property <string> glyph;
+    in property <string> tip;
+    in property <color> tint: Palette.rail;
+    callback clicked;
+    width: 46px;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { clicked(); }
+    Rectangle { background: touch.has-hover ? tint : transparent; }
+    Text {
+        text: glyph;
+        font-family: Glyphs.font;
+        font-size: 10px;
+        color: Palette.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { clicked => { clicked(); } }
+}
+
+/// The song's words, following the music when they have timing.
+component LyricsView {
+    in property <[string]> lines;
+    in property <int> line;
+    in property <bool> timed;
+    in property <string> status;
+    in property <length> text-size: 22px;
+    /// The words of the line being sung, if each one has its time, and how many were sung. 2.5 is in the middle of the third.
+    in property <[LyricWord]> words;
+    in property <float> sung;
+    /// Each line in Latin letters, or empty if it already is.
+    in property <[string]> romans;
+    /// The line being sung, and the others.
+    in property <color> lit: Palette.gold;
+    in property <color> dim: Palette.muted;
+    callback clicked(int);
+    /// Where the active line stops, from the top (0) to the bottom (1).
+    in property <float> rest: 0.5;
+    in property <length> tail: 12px;
+    property <length> middle;
+    // Before the first line, the song that ended has no say in where the lyrics are.
+    changed line => { if line < 0 { middle = 0; } }
+    if status != "": Text { text: status; color: dim; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+    if status == "": view := Flickable {
+        property <length> goal: timed ? clamp(self.height * rest - middle, min(0px, self.height - self.content-height), 0px) : 0px;
+        content-height: column.preferred-height;
+        // Not a binding: the mouse wheel would undo it, and the lyrics would stop following.
+        init => { self.content-y = self.goal; }
+        // Not an `animate`: Windows can turn those off, and the lyrics would jump from line to line.
+        property <bool> gliding;
+        changed goal => { self.gliding = !browsing; }
+        // Whoever moves the lyrics by hand gets a while to read before they follow the song again.
+        property <bool> browsing;
+        mouse-drag-pan-enabled: true;
+        flicked => { self.gliding = false; browsing = timed; pause.restart(); }
+        pause := Timer { interval: 5s; running: view.browsing; triggered => { view.follow(); } }
+        function follow() { browsing = false; gliding = true; }
+        // A new song starts from the top.
+        property <[string]> shown: lines;
+        changed shown => { self.follow(); }
+        Timer {
+            interval: 16ms;
+            running: view.gliding;
+            triggered => {
+                if abs((view.goal - view.content-y) / 1px) < 0.5 { view.content-y = view.goal; view.gliding = false; }
+                else { view.content-y += (view.goal - view.content-y) * 0.14; }
+            }
+        }
+        column := VerticalLayout {
+            padding-top: 12px;
+            // No empty space at the end: the page stops there and the light goes down the last lines.
+            padding-bottom: tail;
+            for original[i] in lines: row := Rectangle {
+                property <bool> active: timed && i == line;
+                accessible-role: text;
+                accessible-label: original;
+                // Runs once the line has its place, also when the lyrics open halfway through a song.
+                if active: Rectangle {
+                    Timer { interval: 20ms; running: true; triggered => { self.running = false; middle = row.y + row.height / 2; } }
+                }
+                property <color> ink: active ? lit : !timed || touch.has-hover ? Palette.text : dim.with-alpha(i < line ? 0.35 : 0.65);
+                animate ink { duration: 350ms; }
+                VerticalLayout {
+                    padding: text-size * 0.32;
+                    if active && words.length > 0: FlexboxLayout {
+                        flex-wrap: wrap;
+                        for word[k] in words: HorizontalLayout {
+                            Rectangle {
+                                // The light crosses the word while it is sung.
+                                waiting := Text { text: word.text; font-size: text-size; font-weight: 700; color: dim.with-alpha(0.65); }
+                                Rectangle {
+                                    x: 0;
+                                    width: parent.width * clamp(sung - k, 0, 1);
+                                    clip: true;
+                                    Text { x: 0; width: waiting.width; text: word.text; font-size: text-size; font-weight: 700; color: lit; }
+                                }
+                            }
+                            if word.space: Rectangle { width: text-size * 0.274; }
+                        }
+                    }
+                    if !active || words.length == 0: Text {
+                        text: original != "" ? original : timed ? "♪" : "";
+                        wrap: word-wrap;
+                        font-size: text-size;
+                        font-weight: 700;
+                        color: ink;
+                    }
+                    if romans[i] != "": Text {
+                        text: romans[i];
+                        wrap: word-wrap;
+                        font-size: max(13px, text-size * 0.62);
+                        font-weight: 600;
+                        color: ink;
+                    }
+                }
+                touch := TouchArea { enabled: timed; mouse-cursor: pointer; clicked => { view.follow(); clicked(i); } }
+            }
+        }
+    }
+}
+
+/// One line of the app's own right-click menu.
+component MenuEntry {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> danger;
+    in property <bool> on;
+    callback clicked;
+    height: 34px;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: 6px;
+        background: touch.has-hover || focus-scope.has-focus ? Palette.rail : transparent;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 18px;
+        spacing: 12px;
+        SmallText { text: glyph; font-family: Glyphs.font; width: 16px; color: danger ? #FF7284 : Palette.muted; vertical-alignment: center; }
+        SmallText { text: label; color: danger ? #FF7284 : Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
+        if on: SmallText { text: Glyphs.chosen; font-family: Glyphs.font; color: Palette.text; vertical-alignment: center; }
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+component MenuLine { height: 9px; Rectangle { height: 1px; background: Palette.border; } }
+
+/// The app's right-click menu. Clicking outside closes it.
+component FloatingMenu inherits Rectangle {
+    in property <length> at-x;
+    in property <length> at-y;
+    callback close-menu;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: 120ms; easing: ease-out; }
+    TouchArea {
+        pointer-event(e) => { if e.kind == PointerEventKind.down { close-menu(); } }
+        scroll-event(e) => { close-menu(); accept }
+    }
+    Rectangle {
+        // Never past the window's edge.
+        x: max(8px, min(at-x, root.width - self.width - 8px));
+        y: max(8px, min(at-y, root.height - self.height - 8px));
+        width: max(210px, self.preferred-width);
+        height: self.preferred-height;
+        background: Palette.panel;
+        border-width: 1px;
+        border-color: Palette.border;
+        border-radius: 6px;
+        TouchArea { }
+        VerticalLayout {
+            padding: 7px;
+            @children
+        }
+    }
+}
+
+/// Window inside the window, for a question or a list.
+component Dialog inherits Rectangle {
+    in property <string> heading;
+    in property <length> box-width: 420px;
+    callback cancel;
+    opacity: 0;
+    init => { self.opacity = 1; }
+    animate opacity { duration: 150ms; easing: ease-out; }
+    TouchArea { clicked => { cancel(); } }
+    Rectangle { background: Palette.base.with-alpha(0.75); }
+    Rectangle {
+        width: box-width;
+        height: min(self.preferred-height, root.height - 80px);
+        background: Palette.panel;
+        border-width: 1px;
+        border-color: Palette.border;
+        border-radius: 10px;
+        TouchArea { }
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text { text: heading; color: Palette.text; font-size: 24px; font-weight: 700; overflow: elide; }
+            @children
+        }
+    }
+}
+
+/// The icon near the clock.
+export component Tray inherits SystemTrayIcon {
+    in property <bool> simulated;
+    callback open;
+    callback toggle;
+    callback next;
+    callback quit;
+    icon: @image-url("../assets/icon-small.svg");
+    tooltip: simulated ? "Suzu Music (simulated)" : "Suzu Music";
+    clicked => { open(); }
+    Menu {
+        MenuItem { title: "Open Suzu Music"; activated => { open(); } }
+        MenuSeparator { }
+        MenuItem { title: "Play or pause"; activated => { toggle(); } }
+        MenuItem { title: "Next song"; activated => { next(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { quit(); } }
+    }
+}
+
+/// On and off, on the Settings page.
+component Switch {
+    in property <string> tip;
+    in property <bool> on;
+    callback clicked;
+    width: 42px;
+    height: 24px;
+    accessible-role: switch;
+    accessible-label: tip;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: 12px;
+        background: on ? Palette.red : Palette.rail;
+        border-width: focus-scope.has-focus ? 1px : 0px;
+        border-color: Palette.gold;
+        Rectangle {
+            x: on ? parent.width - 21px : 3px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            background: Palette.text;
+            animate x { duration: 120ms; easing: ease-out; }
+        }
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+/// A titled box of settings.
+component SettingsGroup {
+    in property <string> heading;
+    VerticalLayout {
+        spacing: 10px;
+        Text { text: heading; color: Palette.text; font-size: 21px; font-weight: 700; }
+        Rectangle {
+            background: Palette.raised.with-alpha(0.7);
+            border-radius: 10px;
+            VerticalLayout {
+                padding: 22px;
+                spacing: 20px;
+                @children
+            }
+        }
+    }
+}
+
+/// Name and explanation, with the control on the right.
+component Setting {
+    in property <string> label;
+    in property <string> detail;
+    HorizontalLayout {
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: label; color: Palette.text; wrap: word-wrap; }
+            if detail != "": SmallText { text: detail; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout { spacing: 8px; @children }
+        }
+    }
+}
+
+/// One stamen of the equalizer, dragged up and down.
+component Band {
+    in property <string> name;
+    in property <int> gain;
+    callback changed-to(int);
+    horizontal-stretch: 1;
+    min-width: 44px;
+    height: 200px;
+    property <length> middle: 85px;
+    property <length> top: middle - gain * 6px;
+    function pick(to: int) { if clamp(to, -12, 12) != gain { changed-to(clamp(to, -12, 12)); } }
+    accessible-role: slider;
+    accessible-label: name;
+    accessible-value: gain;
+    accessible-value-minimum: -12;
+    accessible-value-maximum: 12;
+    accessible-value-step: 1;
+    accessible-action-increment => { pick(gain + 1); }
+    accessible-action-decrement => { pick(gain - 1); }
+    Rectangle { x: (parent.width - self.width) / 2; y: 13px; width: 1px; height: 144px; background: Palette.border; }
+    Rectangle { x: (parent.width - self.width) / 2; y: min(top, middle); width: 3px; height: abs(gain) * 6px; background: Palette.gold; }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: top - self.height / 2;
+        width: focus-scope.has-focus || touch.has-hover ? 18px : 14px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Palette.gold;
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: Palette.text;
+    }
+    SmallText { y: 162px; width: 100%; horizontal-alignment: center; text: name; }
+    SmallText { y: 180px; width: 100%; horizontal-alignment: center; text: gain > 0 ? "+" + gain : gain; color: gain == 0 ? Palette.muted : Palette.gold; }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.UpArrow { pick(gain + 1); return accept; }
+            if e.text == Key.DownArrow { pick(gain - 1); return accept; }
+            reject
+        }
+        touch := TouchArea {
+            mouse-cursor: ns-resize;
+            function follow() { pick(round((middle - self.mouse-y) / 6px)); }
+            pointer-event(e) => { if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { follow(); } }
+            moved => { follow(); }
+            double-clicked => { pick(0); }
+        }
+    }
+}
+
+/// One size of the window's contents.
+component ZoomStep {
+    in property <int> percent;
+    in property <bool> active;
+    callback clicked;
+    horizontal-stretch: 1;
+    min-width: 46px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: "Zoom " + percent + "%";
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 14px - self.height / 2;
+        // The larger the zoom, the larger the dot.
+        width: 8px + (percent - 70) * 0.2px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: active ? Palette.red : touch.has-hover ? Palette.muted : Palette.rail;
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: Palette.gold;
+    }
+    SmallText { y: 30px; width: 100%; horizontal-alignment: center; text: percent + "%"; color: active ? Palette.text : Palette.muted; }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+/// One flower of the garden and what played while it grew.
+export struct GardenMonth {
+    /// "December", and "Dec" or "Dec 2025" for the small ones.
+    name: string,
+    short: string,
+    /// "21 days of music, 38 hr 12 min".
+    summary: string,
+    heard: int,
+    days: [bool],
+    song: Item,
+    artist: string,
+    artist-uri: string,
+    artist-cover: string,
+    best-day: string,
+    plays: string,
+}
+
+/// Where things go in the picture of the garden, in pixels.
+export struct FieldSize { width: float, height: float, ground: float, hero: float, hero-scale: float, picked: int }
+
+/// A name with what it is above, which opens a page.
+component GardenFact {
+    in property <string> heading;
+    in property <string> value;
+    in property <string> cover;
+    in property <bool> round;
+    in property <bool> usable;
+    callback clicked;
+    height: 76px;
+    Rectangle { background: Palette.raised; border-radius: 10px; }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        if cover != "": Cover { url: cover; side: 48px; radius: round ? 24px : 4px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            SmallText { text: heading; }
+            LinkText { height: 24px; label: value; text-size: 16px; tint: Palette.text; usable: usable; clicked => { clicked(); } }
+        }
+    }
+}
+
+component GardenView {
+    in property <[GardenMonth]> months;
+    in-out property <int> picked;
+    in property <int> version;
+    in property <length> room-height;
+    pure callback draw(FieldSize, int) -> image;
+    callback open-artist(string);
+    callback open-song(Item);
+    property <GardenMonth> month: months[picked];
+    /// How many months fit in the row, and how many newer ones were passed.
+    property <int> count: clamp(floor((self.width - 56px) / 84px), 4, 12);
+    property <int> from;
+    property <length> field-height: clamp(room-height - facts.preferred-height - 196px, 280px, 760px);
+    property <length> ground: field-height - 44px;
+    property <float> hero-scale: min(ground / 512px, self.width / 760px);
+    property <length> hero: self.width - max(self.width * 0.19, 262px * hero-scale);
+    property <FieldSize> size: { width: self.width / 1px, height: field-height / 1px, ground: ground / 1px, hero: hero / 1px, hero-scale: hero-scale, picked: picked };
+    /// While the window changes size, the last picture only stretches.
+    property <FieldSize> drawn: size;
+    changed size => {
+        if size.picked != drawn.picked { drawn = size; } else { settle.running = true; settle.restart(); }
+    }
+    settle := Timer { interval: 150ms; running: false; triggered => { self.running = false; drawn = size; } }
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            height: field-height;
+            Image { width: 100%; height: 100%; source: draw(drawn, version); image-fit: fill; }
+            VerticalLayout {
+                x: 32px;
+                y: 28px;
+                width: max(200px, hero - 200px * hero-scale - 32px);
+                alignment: start;
+                Text { text: "Your garden"; color: #F0BE5A; font-weight: 600; }
+                Text { text: month.name; color: Palette.text; font-size: clamp(root.width / 1px * 0.058, 34, 80) * 1px * (month.name.character-count > 9 ? 0.7 : 1); font-weight: 800; }
+                Text { text: month.summary; color: Palette.text; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            }
+        }
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 8px;
+            padding-bottom: 20px;
+            HorizontalLayout {
+                height: 52px;
+                spacing: 4px;
+                if months.length > count: VerticalLayout {
+                    alignment: center;
+                    BarButton { width: 32px; height: 32px; glyph: Glyphs.go-back; text-size: 12px; tip: "Older months"; usable: from + count < months.length; clicked => { from = min(from + count, months.length - count); } }
+                }
+                row := Rectangle {
+                    horizontal-stretch: 1;
+                    property <length> cell: self.width / count;
+                    for k in min(count, months.length): plot := Rectangle {
+                        property <int> i: from + min(count, months.length) - 1 - k;
+                        x: k * row.cell;
+                        width: row.cell;
+                        accessible-role: button;
+                        accessible-label: months[i].name + ", " + months[i].summary;
+                        accessible-action-default => { picked = i; }
+                        Rectangle {
+                            width: parent.width - 4px;
+                            border-radius: 8px;
+                            border-width: plot-focus.has-focus ? 1px : 0px;
+                            border-color: Palette.gold;
+                            background: picked == i ? Palette.raised : plot-touch.has-hover ? white.with-alpha(0.05) : transparent;
+                        }
+                        SmallText { y: 8px; width: 100%; horizontal-alignment: center; font-weight: 600; text: months[i].short; color: picked == i ? Palette.text : Palette.muted; }
+                        // How much of the month had music.
+                        Rectangle {
+                            y: 36px;
+                            width: parent.width - 28px;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: white.with-alpha(0.12);
+                            Rectangle { x: 0; width: parent.width * months[i].heard / max(1, months[i].days.length); border-radius: 2px; background: Palette.gold; }
+                        }
+                        plot-focus := FocusScope {
+                            key-pressed(e) => {
+                                if e.text == " " || e.text == Key.Return { picked = i; return accept; }
+                                reject
+                            }
+                            plot-touch := TouchArea { mouse-cursor: pointer; clicked => { picked = i; } }
+                        }
+                    }
+                }
+                if months.length > count: VerticalLayout {
+                    alignment: center;
+                    BarButton { width: 32px; height: 32px; glyph: Glyphs.go-forward; text-size: 12px; tip: "Newer months"; usable: from > 0; clicked => { from = max(0, from - count); } }
+                }
+            }
+            Rectangle { height: 12px; }
+            facts := Rectangle {
+                property <int> columns: root.width > 900px ? 4 : 2;
+                property <length> cell: (self.width - (columns - 1) * 12px) / columns;
+                preferred-height: columns == 4 ? 76px : 164px;
+                height: self.preferred-height;
+                GardenFact { x: 0; y: 0; width: facts.cell; heading: "Most played artist"; value: month.heard > 0 ? month.artist : "–"; cover: month.artist-cover; round: true; usable: month.artist-uri != ""; clicked => { open-artist(month.artist-uri); } }
+                GardenFact { x: facts.cell + 12px; y: 0; width: facts.cell; heading: "Most played song"; value: month.heard > 0 ? month.song.name : "–"; cover: month.song.cover; usable: month.song.album-uri != ""; clicked => { open-song(month.song); } }
+                GardenFact { x: facts.columns == 4 ? 2 * (facts.cell + 12px) : 0px; y: facts.columns == 4 ? 0px : 88px; width: facts.cell; heading: "Best day"; value: month.heard > 0 ? month.best-day : "–"; }
+                GardenFact { x: facts.columns == 4 ? 3 * (facts.cell + 12px) : facts.cell + 12px; y: facts.columns == 4 ? 0px : 88px; width: facts.cell; heading: "Songs played"; value: month.plays; }
+            }
+            Rectangle { height: 14px; }
+            Text { text: "Each day opens the flower a little more"; color: Palette.text; font-size: 18px; font-weight: 700; }
+            Rectangle { height: 10px; }
+            days := Rectangle {
+                height: 32px;
+                property <length> cell: (self.width + 5px) / month.days.length;
+                accessible-role: text;
+                accessible-label: month.summary;
+                for heard[d] in month.days: Rectangle {
+                    x: d * days.cell;
+                    width: days.cell - 5px;
+                    border-radius: 6px;
+                    background: heard ? Palette.gold : Palette.raised;
+                    Text { text: d + 1; font-size: days.cell > 28px ? 13px : 10px; font-weight: 600; color: heard ? #1D1206 : #8C7C7E; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+/// One of the first-run screens: where the person is, what to do and the buttons.
+component SetupStep {
+    in property <int> step;
+    in property <string> heading;
+    in property <string> detail;
+    in property <string> error;
+    VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            for i in 4: Rectangle {
+                width: 34px;
+                height: 4px;
+                border-radius: 2px;
+                background: i < step ? Palette.red : Palette.rail;
+            }
+        }
+        SmallText { text: "Step " + step + " of 4"; }
+        Text { text: heading; color: Palette.text; font-size: 38px; font-weight: 800; wrap: word-wrap; accessible-role: text; }
+        if detail != "": Text { text: detail; color: Palette.muted; font-size: 15px; wrap: word-wrap; }
+        @children
+        if error != "": Text { text: error; color: Palette.gold; wrap: word-wrap; accessible-role: text; }
+    }
+}
+
+/// The window that installs, updates and removes the app.
+export component InstallWindow inherits Window {
+    /// 0 asks, 1 installs, 2 is done, 3 asks to remove and 4 said goodbye.
+    in property <int> stage;
+    in property <bool> updating;
+    in property <string> version;
+    in property <string> folder;
+    in property <string> size;
+    in property <string> error;
+    /// The step being done and how much of the whole is ready.
+    in property <int> step;
+    in property <float> part;
+    in-out property <bool> desktop-shortcut: true;
+    in-out property <bool> open-with-windows;
+    in-out property <bool> erase-data;
+    callback install;
+    callback uninstall;
+    callback open-app;
+    callback leave;
+
+    title: "Suzu Music";
+    icon: @image-url("../assets/icon-small.svg");
+    background: Palette.base;
+    no-frame: true;
+    default-font-family: "Figtree";
+    default-font-size: 14px;
+    width: 820px;
+    height: 520px;
+
+    // It blooms while the app is installed.
+    Image {
+        source: @image-url("../assets/higanbana.svg");
+        x: parent.width - 385px;
+        y: 24px;
+        width: 480px;
+        height: 540px;
+        opacity: stage == 0 ? 0.35 : stage == 1 ? 0.35 + part * 0.65 : stage == 2 ? 1 : 0.2;
+        animate opacity { duration: 400ms; }
+    }
+    WindowMoveArea { height: 56px; y: 0; }
+    HorizontalLayout {
+        x: 32px;
+        y: 24px;
+        width: self.preferred-width;
+        height: 26px;
+        spacing: 10px;
+        Image { source: @image-url("../assets/bell.svg"); width: 26px; height: 26px; }
+    }
+    if stage != 1: WindowButton { x: parent.width - self.width; y: 0; height: 40px; glyph: Glyphs.close; tip: "Close"; tint: Palette.red; clicked => { leave(); } }
+
+    VerticalLayout {
+        x: 32px;
+        y: 76px;
+        width: 420px;
+        height: parent.height - 108px;
+        spacing: 14px;
+        if stage == 0: Text { text: updating ? "A new version" : "Bring your music home"; color: Palette.text; font-size: 34px; font-weight: 700; wrap: word-wrap; }
+        if stage == 0: Text {
+            text: updating ? "Your login, history and settings stay as they are. If Suzu Music is open, it closes by itself." : "A light, quiet player for your Spotify playlists.";
+            color: Palette.muted;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if stage == 1: Text { text: updating ? "Updating" : "Installing"; color: Palette.text; font-size: 34px; font-weight: 700; }
+        if stage == 2: Text { text: updating ? "Up to date" : "All set"; color: Palette.text; font-size: 34px; font-weight: 700; }
+        if stage == 2: Text {
+            text: updating ? "Suzu Music " + version + " is ready." : "When it opens, four short steps connect it to your Spotify Premium.";
+            color: Palette.muted;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if stage == 3: Text { text: "Remove Suzu Music?"; color: Palette.text; font-size: 34px; font-weight: 700; wrap: word-wrap; }
+        if stage == 3: Text { text: "Your playlists and likes are safe on Spotify. Nothing changes there."; color: Palette.muted; font-size: 15px; wrap: word-wrap; }
+        if stage == 4: Text { text: "Until next time"; color: Palette.text; font-size: 34px; font-weight: 700; }
+        if stage == 4: Text { text: "Suzu Music was removed. Thank you for listening."; color: Palette.muted; font-size: 15px; wrap: word-wrap; }
+
+        if stage == 0: Rectangle {
+            background: Palette.panel.with-alpha(0.92);
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 10px;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 14px;
+                for line in [
+                    { name: "Version", value: version + ", " + size },
+                    { name: "Folder", value: folder },
+                    { name: "For", value: "Only you. No administrator needed." },
+                ]: HorizontalLayout {
+                    spacing: 12px;
+                    SmallText { text: line.name; width: 62px; color: Palette.gold; }
+                    SmallText { text: line.value; color: Palette.text; horizontal-stretch: 1; wrap: word-wrap; }
+                }
+                Rectangle { height: 1px; background: Palette.border; }
+                Setting { label: "Shortcut on the desktop"; Switch { tip: "Shortcut on the desktop"; on: desktop-shortcut; clicked => { desktop-shortcut = !desktop-shortcut; } } }
+                Setting { label: "Open with Windows"; Switch { tip: "Open with Windows"; on: open-with-windows; clicked => { open-with-windows = !open-with-windows; } } }
+            }
+        }
+        if stage == 1: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Palette.rail;
+            Rectangle { x: 0; width: parent.width * clamp(part, 0, 1); border-radius: 3px; background: Palette.red; animate width { duration: 250ms; easing: ease-out; } }
+        }
+        if stage == 1: VerticalLayout {
+            padding-top: 6px;
+            spacing: 12px;
+            for name[i] in ["Copying the app", "Creating the shortcuts", "Adding it to Windows"]: HorizontalLayout {
+                spacing: 12px;
+                SmallText { text: i < step ? Glyphs.check : ""; font-family: Glyphs.font; width: 16px; color: Palette.gold; vertical-alignment: center; }
+                Text { text: name; color: i <= step ? Palette.text : Palette.muted; opacity: i <= step ? 1 : 0.6; }
+            }
+        }
+        if stage == 3: Rectangle {
+            background: Palette.panel.with-alpha(0.92);
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 10px;
+            VerticalLayout {
+                padding: 18px;
+                Setting {
+                    label: "Also erase my data";
+                    detail: "The login, the history and the settings kept on this computer. The Soloist key stays, because Soloist keeps it.";
+                    Switch { tip: "Also erase my data"; on: erase-data; clicked => { erase-data = !erase-data; } }
+                }
+            }
+        }
+        if error != "": Text { text: error; color: Palette.gold; wrap: word-wrap; accessible-role: text; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 10px;
+            if stage == 0: TextButton { label: error != "" ? "Try again" : updating ? "Update" : "Install"; primary: true; clicked => { install(); } }
+            if stage == 0: TextButton { label: "Cancel"; clicked => { leave(); } }
+            if stage == 2: TextButton { label: "Open Suzu Music"; primary: true; clicked => { open-app(); } }
+            if stage == 3: TextButton { label: error != "" ? "Try again" : "Remove"; primary: true; clicked => { uninstall(); } }
+            if stage == 3: TextButton { label: "Keep it"; clicked => { leave(); } }
+            if stage == 2 || stage == 4: TextButton { label: "Close"; clicked => { leave(); } }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <bool> simulated;
+    in property <bool> ready;
+    in property <bool> has-song;
+    in property <string> name;
+    in property <string> artist;
+    in property <string> time;
+    in property <string> duration;
+    in property <float> progress;
+    in property <bool> playing;
+    in property <float> level;
+    in property <string> active-uri;
+    /// 1 is Liked Songs and 2 is a playlist. -1 is the search, -2 is the home
+    /// screen, -5 is the history, -7 are the settings and -8 is the garden.
+    in-out property <int> tab: -2;
+    /// What the panel on the right shows: 0 nothing, 1 the queue and 2 the lyrics.
+    in-out property <int> pane;
+    property <bool> pane-open: pane != 0 && logged-in;
+    property <length> pane-width: clamp(root.width * 0.235, 290px, 372px);
+    /// In a small window, the panel takes the sidebar's place.
+    property <bool> has-room: root.width > 1180px;
+    property <bool> sidebar-shown: !sidebar-closed && (!pane-open || has-room);
+    public function flip-sidebar() {
+        if pane-open && !has-room {
+            pane = 0;
+            if !sidebar-closed { return; }
+        }
+        toggle-sidebar();
+    }
+    in property <string> greeting;
+    in property <string> today;
+    in property <[HomeShelf]> shelves;
+    in property <[HomeShortcut]> shortcuts;
+    callback play-from-shelf(int, int);
+    /// -3 is an album and -4 is an artist, at the address below, like the playlist's id.
+    in-out property <string> address;
+    in property <bool> can-go-back;
+    in property <bool> can-go-forward;
+    in property <string> account-name;
+    in property <string> account-photo;
+    callback close-window;
+    in-out property <string> search-field-text <=> search-box.text;
+    in property <Item> album;
+    in property <Item> artist-data;
+    /// Larger than the one in `artist-data`.
+    in property <string> artist-photo;
+    in property <[Item]> artist-songs;
+    in property <[Item]> artist-albums;
+    in property <[Item]> artist-singles;
+    in property <bool> more-albums;
+    in property <bool> more-singles;
+    /// Of the singles, or else of the albums.
+    callback more-of-artist(bool);
+    in property <string> artist-uri;
+    /// Goes to a screen and keeps the current one for Back.
+    callback go(int, string);
+    callback go-back;
+    callback go-forward;
+    /// Clears Back's trail.
+    callback forget;
+    /// Plays from a song on: 2 artist page, 3 history.
+    callback play-from-list(int, int);
+    property <bool> in-list: tab > 0 || tab == -3;
+    property <bool> wide: root.width - (pane-open ? pane-width + 8px : 0px) > 1180px;
+    /// Cover at the top of a page.
+    property <length> page-side: cover-side == 0px ? (root.height > 720px ? 220px : 140px) : clamp(cover-side, 84px, root.height > 720px ? 300px : 180px);
+    /// Chosen by dragging the line above the songs. 0 follows the window.
+    in-out property <length> cover-side: 0px;
+    /// While dragging, the cover only stretches. Each size is a new download.
+    property <bool> cover-dragging;
+    property <length> side-before-drag;
+    property <length> photo-side: cover-dragging ? side-before-drag : page-side;
+    /// Chosen by dragging the edge of the sidebar.
+    in-out property <length> sidebar-width: 272px;
+    property <length> player-side: root.width > 1050px ? 296px : 236px;
+    in-out property <int> covers-received <=> Covers.received;
+    in property <string> cover;
+    /// The lyrics in full screen show it much larger than the bar does.
+    in property <string> large-cover;
+    in property <string> search;
+    in property <int> search-version;
+    property <int> search-kind;
+    in property <[Item]> songs;
+    in property <[Item]> artists;
+    in property <[Item]> albums;
+    in property <[Item]> playlists;
+    property <[Item]> found: search-kind == 0 ? songs : search-kind == 1 ? artists : search-kind == 2 ? albums : playlists;
+    in-out property <[bool]> more-found;
+    callback search-text(string);
+    callback search-more(int);
+    callback play-artist(string);
+    pure callback is-link(string) -> bool;
+    function run-search() {
+        if (logged-in && search-box.text != "" && !is-link(search-box.text)) {
+            if tab != -1 { go(-1, ""); }
+            search-text(search-box.text);
+        }
+    }
+    function leave-search() {
+        if tab == -1 { go-back(); }
+    }
+    in property <bool> logged-in;
+    in property <bool> waiting-login;
+    in property <string> client-id;
+    in property <string> redirect-address;
+    in property <string> library-notice;
+    in property <[List]> lists;
+    in property <[Item]> rows;
+    /// What is typed in the field above the songs. `rows` only has the ones that match.
+    in-out property <string> filter;
+    property <bool> filter-has-focus;
+    /// Changes to take the cursor out of the field.
+    property <int> filter-left;
+    callback filter-rows;
+    in property <int> version;
+    in property <int> total;
+    in property <bool> someone-elses;
+    /// Changes when `rows` changes.
+    in-out property <int> revision;
+    /// 0 #, 1 title, 2 album, 3 date and 4 time.
+    in property <int> column;
+    in property <bool> descending;
+    callback sort-rows(int);
+    in property <bool> loading;
+    callback open-dashboard;
+    callback log-in(string);
+    callback cancel;
+    callback log-out;
+    callback reload;
+    callback play(int);
+    callback play-all;
+    in property <string> notice;
+    in property <bool> shuffle;
+    in property <int> repeat;
+    callback shuffle-changed(bool);
+    callback repeat-changed;
+    callback toggle;
+    callback next;
+    callback previous;
+    callback seek(float);
+    /// Seconds ahead, or back when negative.
+    callback seek-by(float);
+    callback volume(float);
+    callback play-link(string);
+
+    /// The open playlist, or Liked Songs.
+    in property <List> open-list;
+    /// The person's own playlists, where songs can be added.
+    in property <[List]> own-lists;
+    in property <int> hidden-count;
+    in property <bool> show-hidden;
+    in property <bool> sidebar-closed;
+    in property <string> list-length;
+    in property <[Item]> history;
+    in property <[Item]> queue;
+    in property <[Item]> saved-albums;
+    in property <[Item]> followed;
+    /// What the sidebar shows: 0 playlists, 1 albums, 2 artists.
+    property <int> library-kind;
+    property <[string]> library-kinds: ["Playlists", "Albums", "Artists"];
+    /// The saved albums and followed artists are only asked once someone looks at them.
+    callback open-shelf;
+    /// 0 unknown, 1 does not follow the open artist, 2 follows.
+    in property <int> following;
+    callback toggle-following;
+    callback delete-playlist(string);
+    callback toggle-pinned(string);
+    callback toggle-hidden(string);
+    callback toggle-show-hidden;
+    callback toggle-sidebar;
+    callback remove-song(string);
+    /// Place of the song in the list, and the place it goes before.
+    callback move-song(int, int);
+    callback add-to-playlist(string, string);
+    /// Name, and the song to start with, if any.
+    callback create-playlist(string, string);
+    callback rename-playlist(string, string);
+    property <bool> can-edit: tab == 2 && open-list.own;
+    property <bool> can-move: can-edit && column == 0 && !descending && filter == "";
+
+    in property <[Device]> devices;
+    /// Name of the other device playing, if any.
+    in property <string> remote;
+    callback load-devices;
+    /// Position in `devices`.
+    callback pick-device(int);
+
+    in property <[string]> lyrics;
+    in property <bool> lyrics-timed;
+    in property <int> lyrics-line: -1;
+    in property <string> lyrics-status;
+    in property <[LyricWord]> lyrics-words;
+    in property <float> lyrics-sung;
+    /// The lyrics in Latin letters. Empty if they already are.
+    in property <[string]> romans;
+    in-out property <bool> romanize: true;
+    in-out property <bool> always-animate;
+    in-out property <int> frames: 60;
+    /// In tenths of a second. Negative is earlier.
+    in-out property <int> lyrics-delay;
+    property <[string]> romans-shown: romanize ? romans : [];
+    callback seek-line(int);
+    property <bool> full-lyrics;
+    property <bool> was-maximized;
+    /// Whether Windows took the window out of maximized and the app already knows its new size.
+    /// The second value is whether to maximize the window when it leaves full screen.
+    callback fill-screen(bool, bool);
+    out property <bool> lyrics-shown: (pane-open && pane == 2) || full-lyrics;
+    callback lyrics-toggled(bool);
+    changed lyrics-shown => { lyrics-toggled(lyrics-shown); }
+
+    /// Short confirmation that goes away by itself.
+    in-out property <string> toast;
+    changed toast => { if toast != "" { toast-timer.running = true; toast-timer.restart(); } }
+
+    // First run. 0 is nothing to do, 1 downloads Soloist, 2 saves the key and 3 waits for Spotify.
+    in property <int> setup-step;
+    /// The first run got to the end once, so a problem later does not cover the window.
+    in-out property <bool> setup-done;
+    in-out property <bool> setup-later;
+    in-out property <bool> setup-seen;
+    in-out property <bool> changing-key;
+    in-out property <string> setup-error;
+    in-out property <string> setup-busy;
+    in-out property <float> download-part;
+    in-out property <string> copied-key;
+    in-out property <string> copied-hint;
+    in-out property <string> copied-id;
+    /// Only then the app looks at what was copied.
+    out property <bool> wants-clipboard: setup-step == 2 || (setup-step == 0 && !logged-in && !waiting-login && tab != -7);
+    callback setup-changed;
+    changed changing-key => { setup-changed(); }
+    changed setup-later => { setup-changed(); }
+    callback get-soloist;
+    callback open-key-page;
+    callback save-key(string);
+    callback open-spotify;
+    callback copied(string);
+    public function read-clipboard() {
+        clipboard.text = "";
+        clipboard.paste();
+        copied(clipboard.text);
+        clipboard.text = "";
+    }
+
+    // Settings page.
+    in property <string> app-version;
+    in property <string> soloist-version;
+    in property <string> quality;
+    in property <string> data-folder;
+    in property <string> history-size;
+    in property <string> library-size;
+    in-out property <bool> keep-playing;
+    in-out property <bool> normalize: true;
+    in-out property <bool> check-updates: true;
+    /// 0 does not open with Windows, 1 opens the window and 2 only the icon near the clock.
+    in-out property <int> startup;
+    callback settings-changed;
+    callback clear-history;
+    /// This month first, and then the ones that ended, also those without music.
+    in property <[GardenMonth]> garden;
+    in-out property <int> garden-picked;
+    /// A ring that closes with the days heard this month, and how it looks while the page is open.
+    in property <image> garden-icon;
+    in property <image> garden-icon-lit;
+    in-out property <int> garden-version;
+    pure callback draw-field(FieldSize, int) -> image;
+    /// Opens the album at this song.
+    callback open-song(string, string);
+    /// Row of the open album that the person came for, or -1.
+    in property <int> marked-row: -1;
+    callback look-for-update;
+    callback open-page(string);
+
+    in property <string> new-version;
+    callback open-new-version;
+
+    /// 0 none, 1 a song's, 2 a playlist's.
+    property <int> menu-kind;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <Item> menu-song;
+    property <List> menu-list;
+    property <bool> menu-can-edit;
+    property <bool> menu-can-move;
+    function open-menu(kind: int, x: length, y: length) { menu-x = x; menu-y = y; menu-kind = kind; }
+    function open-song-menu(item: Item, can-edit: bool, can-move: bool, x: length, y: length) {
+        menu-song = item;
+        menu-can-edit = can-edit;
+        menu-can-move = can-move;
+        open-menu(1, x, y);
+    }
+
+    property <float> level-before-mute: 0.4;
+    public function toggle-mute() {
+        if level > 0 { level-before-mute = level; volume(0); } else { volume(level-before-mute); }
+    }
+
+    /// 0 none, 1 add to a playlist, 2 new playlist, 3 rename, 4 shortcuts, 5 devices, 6 delete, 7 clear the history.
+    property <int> dialog;
+    /// Song or playlist the dialog is about.
+    property <string> dialog-about;
+    /// Letters belong to a text field, so they are not shortcuts.
+    out property <bool> typing: search-box.has-focus || (filter-has-focus && in-list) || dialog != 0 || !logged-in || setup-step != 0;
+
+    /// Size of everything in the window, in percent.
+    in-out property <int> zoom: 100;
+    public function zoom-to(percent: int) {
+        zoom = clamp(percent, 70, 130);
+        settings-changed();
+        toast = "Zoom " + zoom + "%";
+    }
+
+    in-out property <bool> equalizer;
+    /// In dB, from the lowest sound to the highest.
+    in-out property <[int]> bands;
+    function use-preset(gains: [float]) {
+        bands[0] = gains[0];
+        bands[1] = gains[1];
+        bands[2] = gains[2];
+        bands[3] = gains[3];
+        bands[4] = gains[4];
+        bands[5] = gains[5];
+        settings-changed();
+    }
+    pure function is-preset(gains: [float]) -> bool {
+        return bands[0] == gains[0] && bands[1] == gains[1] && bands[2] == gains[2] && bands[3] == gains[3] && bands[4] == gains[4] && bands[5] == gains[5];
+    }
+
+    public function show-shortcuts() { dialog = 4; }
+    public function focus-search() { search-box.focus(); }
+    public function toggle-lyrics() { pane = pane == 2 ? 0 : 2; }
+    public function toggle-full-lyrics() {
+        if full-lyrics {
+            full-lyrics = false;
+            fill-screen(false, was-maximized);
+            root.full-screen = false;
+        } else {
+            was-maximized = root.maximized;
+            full-lyrics = true;
+            fill-screen(true, false);
+            root.full-screen = true;
+        }
+    }
+    /// Closes whatever is on top. False if there was nothing.
+    public function escape() -> bool {
+        if menu-kind != 0 { menu-kind = 0; return true; }
+        if dialog != 0 { close-dialog(); return true; }
+        if full-lyrics { toggle-full-lyrics(); return true; }
+        if search-box.has-focus { search-box.clear-focus(); return true; }
+        if in-list && (filter-has-focus || filter != "") {
+            filter-left += 1;
+            if filter != "" { filter = ""; filter-rows(); }
+            return true;
+        }
+        return false;
+    }
+    function close-dialog() { dialog = 0; }
+    function ask-name(kind: int, about: string) { dialog-about = about; dialog = kind; }
+
+    // Windows shows it on the taskbar.
+    title: has-song ? (artist != "" ? artist + " - " : "") + name : simulated ? "Suzu Music (simulated)" : "Suzu Music";
+    icon: @image-url("../assets/icon-small.svg");
+    background: Palette.base;
+    // The Windows bar broke the app's colour. Ours is in `bar`.
+    no-frame: true;
+    // When maximized, the corners belong to the buttons, not to resizing.
+    resize-border-width: root.maximized ? 0px : 5px;
+    default-font-family: "Figtree";
+    default-font-size: 14px;
+    preferred-width: 1200px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 580px;
+
+    flower := Flower {
+        x: parent.width - 535px;
+        y: 60px;
+        // Behind the settings it stays faint, so the text can be read.
+        opacity: tab != -7 ? 1 : 0.14;
+        visible: !logged-in;
+    }
+
+    VerticalLayout {
+        // With x and y, the content does not dictate the window's size.
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        padding: 8px;
+        padding-top: bar.height;
+        spacing: 8px;
+
+        HorizontalLayout {
+            // Covered, but it would still be drawn under every step of the lyrics.
+            visible: !full-lyrics;
+            vertical-stretch: 1;
+            spacing: 8px;
+
+            if sidebar-shown: sidebar := Rectangle {
+                width: clamp(sidebar-width, 180px, min(400px, root.width * 0.27));
+                background: Palette.panel.with-alpha(0.95);
+                border-radius: 10px;
+                VerticalLayout {
+                    padding: 10px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 4px;
+                    // Whoever is logged in goes home through the house in the top bar.
+                    if !logged-in: SidebarItem { plain: true; label: "Log in to Spotify"; active: tab == -2; clicked => { go(-2, ""); } }
+                    if logged-in: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-bottom: 8px;
+                        spacing: 2px;
+                        // One kind at a time. The others, and the hidden playlists, are in its menu.
+                        kinds := FocusScope {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            accessible-role: button;
+                            accessible-label: library-kinds[library-kind] + ", change what the library shows";
+                            accessible-action-default => { self.open(); }
+                            function open() { open-menu(3, self.absolute-position.x - 6px, self.absolute-position.y + 38px); }
+                            key-pressed(e) => {
+                                if e.text == " " || e.text == Key.Return { self.open(); return accept; }
+                                reject
+                            }
+                            kinds-touch := TouchArea { mouse-cursor: pointer; clicked => { kinds.open(); } }
+                            Rectangle { x: -6px; width: kind-name.width + 38px; border-radius: 6px; border-width: kinds.has-focus ? 1px : 0px; border-color: Palette.gold; background: kinds-touch.has-hover || menu-kind == 3 ? white.with-alpha(0.08) : transparent; }
+                            kind-name := Text { x: 0; width: min(self.preferred-width, parent.width - 24px); height: 100%; text: library-kinds[library-kind]; color: Palette.text; font-size: 18px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                            SmallText { x: kind-name.width + 8px; y: 2px; height: 100%; text: Glyphs.more; font-family: Glyphs.font; font-size: 11px; vertical-alignment: center; }
+                        }
+                        BarButton { width: 34px; height: 34px; glyph: Glyphs.history; tip: "History"; active: tab == -5; clicked => { go(-5, ""); } }
+                        BarButton { width: 34px; height: 34px; glyph: Glyphs.add; tip: "New playlist"; clicked => { ask-name(2, ""); } }
+                    }
+                    if logged-in && library-kind != 0 && (library-kind == 1 ? saved-albums : followed).length == 0: Text {
+                        text: library-kind == 1 ? "Albums you save on Spotify show up here." : "Artists you follow show up here.";
+                        color: Palette.muted;
+                        wrap: word-wrap;
+                    }
+                    if library-kind != 0: ListView {
+                        vertical-stretch: 1;
+                        property <int> kind: library-kind;
+                        changed kind => { self.content-y = 0px; }
+                        for entry in library-kind == 1 ? saved-albums : followed: SidebarItem {
+                            label: entry.name;
+                            detail: library-kind == 1 ? entry.artist : "";
+                            photo: entry.cover;
+                            round: library-kind == 2;
+                            active: address == entry.uri && tab == (library-kind == 1 ? -3 : -4);
+                            clicked => { go(library-kind == 1 ? -3 : -4, entry.uri); }
+                            menu(x, y) => { open-song-menu(entry, false, false, x, y); }
+                        }
+                    }
+                    if library-kind == 0: ListView {
+                        vertical-stretch: 1;
+                        for list in lists: SidebarItem {
+                            label: list.name;
+                            detail: list.detail;
+                            photo: list.thumb;
+                            heart: list.id == "";
+                            pinned: list.pinned;
+                            faded: list.hidden;
+                            active: list.id == "" ? tab == 1 : tab == 2 && address == list.id;
+                            clicked => { go(list.id == "" ? 1 : 2, list.id); }
+                            menu(x, y) => { if list.id != "" { menu-list = list; open-menu(2, x, y); } }
+                        }
+                    }
+                }
+                DragLine {
+                    x: parent.width - 3px;
+                    y: 40px;
+                    width: 14px;
+                    height: parent.height - 60px;
+                    dragged(x, y) => { sidebar-width = clamp(sidebar.width + x, 180px, min(400px, root.width * 0.27)); }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 10px;
+                background: logged-in ? Palette.panel : transparent;
+            VerticalLayout {
+                spacing: 14px;
+        if notice != "": Notice { label: notice; }
+        if library-notice != "": Notice {
+            label: library-notice;
+            button-label: logged-in ? "Try again" : "";
+            clicked => { reload(); }
+        }
+
+        if new-version != "": Notice {
+            label: "Suzu Music " + new-version + " is out.";
+            button-label: "Download";
+            clicked => { open-new-version(); }
+        }
+
+        if tab == -2 && logged-in: Rectangle {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: 200ms; easing: ease-out; }
+            vertical-stretch: 1;
+            clip: true;
+            border-radius: 8px;
+            home-scroll := Flickable {
+                property <length> room: self.width - 60px;
+                property <int> columns: room > 1100px ? 4 : room > 640px ? 3 : 2;
+                property <length> tile: (room - (columns - 1) * 10px) / columns;
+                property <length> tiles-height: ceil(min(shortcuts.length, columns * 2) / columns) * 70px - 10px;
+                /// Songs in columns come first, when there are any.
+                property <bool> has-songs: shelves.length > 0 && shelves[0].kind == 3;
+                property <int> song-columns: room > 800px ? 3 : 2;
+                property <length> songs-height: has-songs ? 38px + ceil(min(shelves[0].items.length, song-columns * 3) / song-columns) * 56px + 26px : 0px;
+                /// Where the shelves start, and how much each one takes.
+                property <length> head: 26px + 20px + 56px + 20px + tiles-height + 26px;
+                property <length> step: 280px;
+                content-height: house.preferred-height;
+                // Drawn first, so everything else stays on top. It leaves with the scroll.
+                Rectangle { x: 0; y: 0; width: home-scroll.width; height: 420px; border-radius: 10px; background: @linear-gradient(180deg, #5C1526 0%, #2B0F18 50%, Palette.panel 100%); }
+                house := VerticalLayout {
+                    x: 30px;
+                    width: home-scroll.room;
+                    alignment: start;
+                    padding-top: 26px;
+                    padding-bottom: 26px;
+                    SmallText { height: 20px; text: today; }
+                    Text { height: 56px; text: greeting; color: Palette.text; font-size: 36px; font-weight: 800; vertical-alignment: center; }
+                    Rectangle { height: 20px; }
+                    Rectangle {
+                        height: home-scroll.tiles-height;
+                        for shortcut[i] in shortcuts: ShortcutTile {
+                            visible: i < home-scroll.columns * 2;
+                            x: mod(i, home-scroll.columns) * (home-scroll.tile + 10px);
+                            y: floor(i / home-scroll.columns) * 70px;
+                            width: home-scroll.tile;
+                            shortcut: shortcut;
+                            playable: ready;
+                            clicked => { go(shortcut.tab, shortcut.address); }
+                            // Liked Songs has no address to play, so it opens and plays from the top.
+                            played => { if shortcut.tab == 1 { go(1, ""); play-all(); } else { play-link(shortcut.tab == 2 ? "spotify:playlist:" + shortcut.address : shortcut.address); } }
+                        }
+                    }
+                    Rectangle { height: 26px; }
+                    if home-scroll.has-songs: Rectangle {
+                        height: home-scroll.songs-height;
+                        property <length> column: (self.width + 6px - (home-scroll.song-columns - 1) * 12px) / home-scroll.song-columns;
+                        Text { x: 0; y: 0; text: shelves[0].heading; color: Palette.text; font-size: 21px; font-weight: 700; }
+                        for k in min(shelves[0].items.length, home-scroll.song-columns * 3): SongTile {
+                            property <Item> song: shelves[0].items[k];
+                            x: mod(k, home-scroll.song-columns) * (parent.column + 12px) - 6px;
+                            y: 38px + floor(k / home-scroll.song-columns) * 56px;
+                            width: parent.column;
+                            item: song;
+                            clickable: ready;
+                            active: song.uri == root.active-uri;
+                            clicked => { play-from-shelf(0, k); }
+                            artist-clicked => { go(-4, song.artist-uri); }
+                            menu(x, y) => { open-song-menu(song, false, false, x, y); }
+                        }
+                    }
+                    for shelf[p] in shelves: Rectangle {
+                        property <bool> here: shelf.kind != 3;
+                        property <length> above: home-scroll.head + home-scroll.songs-height + (home-scroll.has-songs ? p - 1 : p) * home-scroll.step + home-scroll.content-y;
+                        height: here ? home-scroll.step : 0px;
+                        if here: Shelf {
+                            y: 0;
+                            width: 100%;
+                            height: home-scroll.step - 26px;
+                            near: above < home-scroll.height + 100px && above > -home-scroll.step - 100px;
+                            heading: shelf.heading;
+                            items: shelf.items;
+                            round: shelf.kind == 2;
+                            active-uri: root.active-uri;
+                            usable: ready || shelf.kind != 0;
+                            clicked(i) => {
+                                if shelf.kind == 0 { play-from-shelf(p, i); }
+                                if shelf.kind == 1 { go(-3, shelf.items[i].uri); }
+                                if shelf.kind == 2 { go(-4, shelf.items[i].uri); }
+                            }
+                            playable: ready;
+                            played(i) => {
+                                if shelf.kind == 0 { play-from-shelf(p, i); }
+                                if shelf.kind == 1 { play-link(shelf.items[i].uri); }
+                                if shelf.kind == 2 { play-artist(shelf.items[i].uri); }
+                            }
+                            artist-clicked(i) => { go(-4, shelf.items[i].artist-uri); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if tab == -8 && logged-in: garden-page := ScrollView {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: 200ms; easing: ease-out; }
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: garden-view.preferred-height;
+            garden-view := GardenView {
+                width: garden-page.visible-width;
+                room-height: garden-page.visible-height;
+                months: garden;
+                version: garden-version;
+                picked <=> garden-picked;
+                draw(size, version) => { root.draw-field(size, version) }
+                open-artist(uri) => { go(-4, uri); }
+                open-song(song) => { root.open-song(song.uri, song.album-uri); }
+            }
+        }
+
+        if tab == -4 && logged-in: Rectangle {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: 200ms; easing: ease-out; }
+            vertical-stretch: 1;
+            clip: true;
+            border-radius: 8px;
+            artist-scroll := Flickable {
+            content-height: page.preferred-height;
+            head := Rectangle {
+                property <color> found: Covers.tone(artist-data.cover, Covers.received);
+                property <color> tone: found.alpha > 0 ? found : Palette.rail;
+                x: 0;
+                y: 0;
+                width: artist-scroll.width;
+                height: 40px + page-side + 230px;
+                animate tone { duration: 300ms; }
+                background: @linear-gradient(180deg, tone 0%, tone.mix(Palette.panel, 0.45) 55%, Palette.panel 100%);
+                PageHead {
+                    x: 28px;
+                    y: 40px;
+                    width: parent.width - 56px;
+                    side: page-side;
+                    photo-side: root.photo-side;
+                    round: true;
+                    kind: "Artist";
+                    cover: artist-photo;
+                    meanwhile: artist-data.cover;
+                    heading: artist-data.name != "" ? artist-data.name : "Loading";
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 14px;
+                        IconButton { primary: true; size: 56px; icon: @image-url("../assets/icons/play.svg"); tip: "Play"; usable: ready && artist-data.uri != ""; clicked => { play-artist(artist-data.uri); } }
+                        if following > 0: VerticalLayout { alignment: center; Chip { label: following == 2 ? "Following" : "Follow"; on: following == 2; tint: Palette.text; clicked => { toggle-following(); } } }
+                    }
+                }
+            }
+            page := VerticalLayout {
+                alignment: start;
+                spacing: 22px;
+                padding: 28px;
+                padding-top: 40px + page-side + 30px;
+                if artist-songs.length > 0: VerticalLayout {
+                    Text { text: "Songs"; color: Palette.text; font-size: 21px; font-weight: 700; }
+                    Rectangle { height: 8px; }
+                    for item[i] in artist-songs: SongRow {
+                        item: item;
+                        number: i + 1;
+                        clickable: ready;
+                        active: item.uri == active-uri;
+                        show-album: root.wide;
+                        playing: root.playing;
+                        menu(x, y) => { open-song-menu(item, false, false, x, y); }
+                        toggled => { toggle(); }
+                        clicked => { play-from-list(2, i); }
+                        artist-clicked => { go(-4, item.artist-uri); }
+                        album-clicked => { go(-3, item.album-uri); }
+                    }
+                }
+                // An empty shelf that is only hidden would still take its place.
+                if artist-albums.length > 0: Shelf {
+                    heading: "Albums";
+                    items: artist-albums;
+                    usable: true;
+                    more: more-albums;
+                    load-more => { more-of-artist(false); }
+                    playable: ready;
+                    clicked(i) => { go(-3, artist-albums[i].uri); }
+                    played(i) => { play-link(artist-albums[i].uri); }
+                    artist-clicked(i) => { go(-4, artist-albums[i].artist-uri); }
+                }
+                if artist-singles.length > 0: Shelf {
+                    heading: "Singles and EPs";
+                    items: artist-singles;
+                    usable: true;
+                    more: more-singles;
+                    load-more => { more-of-artist(true); }
+                    playable: ready;
+                    clicked(i) => { go(-3, artist-singles[i].uri); }
+                    played(i) => { play-link(artist-singles[i].uri); }
+                    artist-clicked(i) => { go(-4, artist-singles[i].artist-uri); }
+                }
+            }
+            }
+        }
+
+        if tab == -1 && logged-in: HorizontalLayout {
+            padding-left: 28px;
+            padding-top: 24px;
+            spacing: 10px;
+            alignment: start;
+            Text { text: "Search"; color: Palette.text; font-size: 32px; font-weight: 700; }
+            Rectangle { width: 6px; }
+            for name[i] in ["Songs", "Artists", "Albums", "Playlists"]: VerticalLayout {
+                alignment: center;
+                TextButton { label: name; primary: search-kind == i; clicked => { search-kind = i; } }
+            }
+        }
+        if (in-list || tab == -5) && logged-in: Rectangle {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: 200ms; easing: ease-out; }
+            /// Only a title on top, with no cover and no columns.
+            property <bool> is-plain: tab == -5;
+            property <[Item]> songs: is-plain ? history : rows;
+            property <length> row-height: 52px;
+            property <length> head-height: is-plain ? 96px : buttons-y + 56px + (someone-elses ? 24px : 56px);
+            property <length> buttons-y: 40px + page-side + 22px;
+            property <string> photo: tab == -3 ? album.cover : open-list.cover;
+            property <color> found: Covers.tone(photo, Covers.received);
+            /// The cover's colour comes down from the top. Liked Songs has no cover.
+            property <color> tone: is-plain ? Palette.panel : tab == 1 ? #5C1526 : found.alpha > 0 ? found : Palette.rail;
+            animate tone { duration: 300ms; }
+            property <string> heading: tab == -3 ? (album.name != "" ? album.name : "Loading") : open-list.name;
+            /// Only the rows on screen exist, whatever the size of the list.
+            property <int> first: clamp(floor((-scroll.content-y - head-height) / row-height), 0, max(0, songs.length - 1));
+            property <int> fitting: ceil(scroll.visible-height / row-height) + 2;
+            /// Row being dragged and the line it would go above, or -1.
+            property <int> drag-from: -1;
+            property <int> drag-to: -1;
+            property <int> version: root.version;
+            changed version => { scroll.content-y = 0px; }
+            property <int> page-tab: tab;
+            changed page-tab => { scroll.content-y = 0px; }
+            property <int> marked: marked-row;
+            changed marked => { if marked >= 0 { scroll.content-y = -clamp(head-height + (marked + 1) * row-height - scroll.visible-height, 0px, max(0px, scroll.content-height - scroll.visible-height)); } }
+            vertical-stretch: 1;
+            clip: true;
+
+            scroll := ScrollView {
+                content-width: self.visible-width;
+                content-height: head-height + songs.length * row-height + (songs.length > 0 ? 20px : 60px);
+                if !is-plain: Rectangle { x: 0; y: 0; width: parent.width; height: head-height + 200px; border-radius: 10px; background: @linear-gradient(180deg, tone 0%, tone.mix(Palette.panel, 0.45) 55%, Palette.panel 100%); }
+                if is-plain: Text { x: 28px; y: 28px; text: "History"; color: Palette.text; font-size: 38px; font-weight: 800; }
+                if !is-plain: PageHead {
+                    x: 28px;
+                    y: 40px;
+                    width: parent.width - 56px;
+                    side: page-side;
+                    kind: tab == -3 ? "Album" : "Playlist";
+                    photo-side: root.photo-side;
+                    heart: tab == 1;
+                    cover: photo;
+                    heading: heading;
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 8px;
+                        if tab != -3 && (tab == 1 || open-list.own) && account-photo != "": Cover { url: account-photo; side: 24px; radius: 12px; }
+                        if tab != -3: Text { text: tab == 1 ? account-name : open-list.owner; color: Palette.text; font-size: 14px; vertical-alignment: center; }
+                        if tab == -3: LinkText { label: album.artist; text-size: 14px; tint: Palette.text; usable: album.artist-uri != ""; clicked => { go(-4, album.artist-uri); } }
+                        if !someone-elses: Text {
+                            horizontal-stretch: 1;
+                            text: "•  " + (loading ? "Loading" : (total == 1 ? "1 song" : total + " songs") + (list-length != "" ? "  •  " + list-length : ""));
+                            color: Palette.text.with-alpha(0.8);
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if someone-elses: Rectangle { }
+                    }
+                }
+                if !is-plain: HorizontalLayout {
+                    x: 28px;
+                    y: buttons-y;
+                    height: 56px;
+                    width: self.preferred-width;
+                    spacing: 14px;
+                    IconButton { primary: true; size: 56px; icon: @image-url("../assets/icons/play.svg"); tip: "Play all"; usable: ready && (someone-elses || total > 0); clicked => { play-all(); } }
+                    VerticalLayout { alignment: center; IconButton { icon: @image-url("../assets/icons/shuffle.svg"); tip: "Shuffle"; toggles: true; is-active: shuffle; usable: ready; clicked => { shuffle-changed(!shuffle); } } }
+                    if tab == 2: VerticalLayout { alignment: center; BarButton { glyph: Glyphs.dots; text-size: 18px; tip: "More for this playlist"; clicked => { menu-list = open-list; open-menu(2, self.absolute-position.x, self.absolute-position.y + self.height); } } }
+                }
+                if in-list && !someone-elses: ColumnTitles {
+                    x: 16px;
+                    y: head-height - 42px;
+                    width: parent.width - 32px;
+                    sortable: tab > 0;
+                    show-album: wide && tab > 0;
+                    column: root.column;
+                    descending: root.descending;
+                    sort(c) => { sort-rows(c); }
+                }
+                if in-list && !someone-elses: DragLine {
+                    x: 16px;
+                    y: head-height - 13px;
+                    width: parent.width - 32px;
+                    height: 10px;
+                    flat: true;
+                    started => { side-before-drag = page-side; cover-dragging = true; }
+                    dragged(x, y) => { cover-side = clamp(page-side + y, 84px, root.height > 720px ? 300px : 180px); }
+                    ended => { cover-dragging = false; }
+                }
+                if someone-elses && !is-plain: Text {
+                    x: 28px;
+                    y: head-height;
+                    width: parent.width - 56px;
+                    text: "Spotify doesn't let other apps see the songs of this playlist, but you can still play all of it.";
+                    color: Palette.muted;
+                    wrap: word-wrap;
+                }
+                if in-list && !someone-elses && !loading && filter != "" && songs.length == 0: Text { x: 28px; y: head-height; text: "No song here matches."; color: Palette.muted; }
+                if is-plain && songs.length == 0: Text {
+                    x: 28px;
+                    y: head-height;
+                    width: parent.width - 56px;
+                    text: "Songs you play will show up here.";
+                    color: Palette.muted;
+                    wrap: word-wrap;
+                }
+                for k in clamp(songs.length - first, 0, fitting): SongRow {
+                    property <int> i: first + k;
+                    property <Item> song: songs[i];
+                    x: 16px;
+                    y: head-height + i * row-height;
+                    width: parent.width - 32px;
+                    item: song;
+                    // In the original order this is the place in the playlist, which also counts unavailable songs.
+                    number: is-plain ? 0 : tab == -3 || column == 0 ? song.position + 1 : i + 1;
+                    show-album: tab != -3 && wide;
+                    show-date: tab != -3;
+                    clickable: ready;
+                    show-cover: tab != -3;
+                    active: song.uri == active-uri;
+                    marked: i == marked-row && tab == -3;
+                    playing: root.playing;
+                    movable: can-move;
+                    being-dragged: drag-from == i;
+                    drop-above: drag-from >= 0 && drag-to == i;
+                    drop-below: drag-from >= 0 && drag-to == i + 1 && i == songs.length - 1;
+                    toggled => { toggle(); }
+                    clicked => { if is-plain { play-from-list(3, i); } else { play(song.position); } }
+                    artist-clicked => { go(-4, song.artist-uri); }
+                    album-clicked => { go(-3, song.album-uri); }
+                    menu(x, y) => { open-song-menu(song, can-edit, can-move, x, y); }
+                    dragged(y) => {
+                        // The wheel may move the list under the pointer, but not change what was picked up.
+                        if drag-from < 0 { drag-from = i; }
+                        drag-to = clamp(i + round(y / row-height), 0, songs.length);
+                    }
+                    dropped => {
+                        if drag-to != drag-from && drag-to != drag-from + 1 {
+                            move-song(songs[drag-from].position, drag-to == songs.length ? songs[songs.length - 1].position + 1 : songs[drag-to].position);
+                        }
+                        drag-from = -1;
+                        drag-to = -1;
+                    }
+                }
+            }
+            // Once the titles reach the top, the name and the columns stay in reach.
+            if in-list && !someone-elses && -scroll.content-y > head-height - 104px: Rectangle {
+                y: 0;
+                height: 98px;
+                width: 100%;
+                border-top-left-radius: 10px;
+                border-top-right-radius: 10px;
+                background: tone.mix(Palette.panel, 0.5);
+                HorizontalLayout {
+                    x: 28px;
+                    y: 11px;
+                    height: 44px;
+                    width: parent.width - 56px - filter-box.width - 14px;
+                    spacing: 14px;
+                    IconButton { primary: true; icon: @image-url("../assets/icons/play.svg"); tip: "Play all"; usable: ready && total > 0; clicked => { play-all(); } }
+                    Text { text: heading; color: Palette.text; font-size: 22px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                ColumnTitles {
+                    x: 16px;
+                    y: 62px;
+                    width: parent.width - 32px;
+                    sortable: tab > 0;
+                    show-album: wide && tab > 0;
+                    column: root.column;
+                    descending: root.descending;
+                    sort(c) => { sort-rows(c); }
+                }
+            }
+            filter-box := Rectangle {
+                x: parent.width - self.width - 28px;
+                // Beside the buttons, until the songs push it to the top.
+                y: max(17px, buttons-y + 12px + scroll.content-y);
+                /// Only the magnifier, until the person wants to search.
+                property <bool> open: filter-field.has-focus || filter != "";
+                width: open ? 220px : 32px;
+                height: 32px;
+                visible: in-list && !someone-elses;
+                background: white.with-alpha(open ? 0.09 : 0);
+                border-width: 1px;
+                border-color: filter-field.has-focus ? Palette.text : transparent;
+                border-radius: 16px;
+                property <int> left: filter-left;
+                changed left => { filter-field.clear-focus(); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 3px;
+                    spacing: 8px;
+                    Text { text: Glyphs.magnifier; font-family: Glyphs.font; font-size: filter-box.open ? 12px : 16px; color: filter-touch.has-hover ? Palette.text : Palette.muted; vertical-alignment: center; }
+                    filter-field := TextField {
+                        horizontal-stretch: 1;
+                        enabled: filter-box.visible;
+                        hint: tab == -3 ? "Search in this album" : tab == 1 ? "Search in Liked Songs" : "Search in this playlist";
+                        text <=> root.filter;
+                        init => { filter-has-focus = false; }
+                        changed has-focus => { filter-has-focus = self.has-focus; }
+                        edited => { scroll.content-y = 0px; filter-rows(); }
+                    }
+                    if filter != "": VerticalLayout {
+                        alignment: center;
+                        BarButton { width: 26px; height: 26px; glyph: Glyphs.close; tip: "Clear"; text-size: 9px; clicked => { filter = ""; filter-rows(); } }
+                    }
+                }
+                filter-touch := TouchArea { enabled: !filter-box.open; mouse-cursor: pointer; clicked => { filter-field.focus(); } }
+            }
+        }
+
+        if tab == -7: settings := ScrollView {
+            opacity: 0;
+            init => { self.opacity = 1; }
+            animate opacity { duration: 200ms; easing: ease-out; }
+            property <length> page-width: min(self.visible-width - 10px, 820px);
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: settings-page.preferred-height;
+            settings-page := VerticalLayout {
+                x: 0;
+                y: 0;
+                width: settings.page-width;
+                alignment: start;
+                padding: 28px;
+                spacing: 28px;
+                Text { text: "Settings"; color: Palette.text; font-size: 38px; font-weight: 800; }
+                SettingsGroup {
+                    heading: "Spotify Soloist";
+                    Setting { label: "Status"; detail: ready ? "Ready on this computer." : "Not ready yet. The notice above says why."; }
+                    if soloist-version != "": Setting { label: "Version"; detail: soloist-version; }
+                    Setting {
+                        label: "Key";
+                        detail: "Soloist keeps it, not this app.";
+                        TextButton { label: "Change key"; clicked => { changing-key = true; go(-2, ""); } }
+                    }
+                    Setting {
+                        label: "Sound quality";
+                        detail: "Spotify picks it for each song.";
+                        SmallText { text: quality != "" ? quality : "Nothing playing"; }
+                    }
+                    Setting {
+                        label: "Normalize volume";
+                        detail: "Keeps the songs at a similar volume. The music stops for a moment while Soloist restarts.";
+                        Switch { tip: "Normalize volume"; on: normalize; clicked => { normalize = !normalize; settings-changed(); } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "Equalizer";
+                    Setting {
+                        label: "Change the sound";
+                        detail: "Only for the music on this computer. It stops for a moment after each change, while Soloist restarts.";
+                        Switch { tip: "Equalizer"; on: equalizer; clicked => { equalizer = !equalizer; settings-changed(); } }
+                    }
+                    if equalizer: HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        for preset in [
+                            { name: "Flat", gains: [0, 0, 0, 0, 0, 0] },
+                            { name: "Bass", gains: [6, 4, 1, 0, 0, 0] },
+                            { name: "Treble", gains: [0, 0, 0, 1, 3, 5] },
+                            { name: "Voice", gains: [-2, -1, 2, 4, 3, 0] },
+                            { name: "Party", gains: [5, 3, 0, 0, 2, 4] },
+                            { name: "Night", gains: [-5, -2, 0, 1, 0, -3] },
+                        ]: TextButton { label: preset.name; tip: "Equalizer: " + preset.name; primary: is-preset(preset.gains); clicked => { use-preset(preset.gains); } }
+                    }
+                    if equalizer: HorizontalLayout {
+                        Rectangle {
+                            width: 46px;
+                            SmallText { x: 0; y: 13px - self.height / 2; text: "+12 dB"; }
+                            SmallText { x: 0; y: 85px - self.height / 2; text: "0"; }
+                            SmallText { x: 0; y: 157px - self.height / 2; text: "-12 dB"; }
+                        }
+                        for name[i] in ["60 Hz", "150 Hz", "400 Hz", "1 kHz", "2.4 kHz", "15 kHz"]: Band {
+                            name: name;
+                            gain: bands[i];
+                            changed-to(to) => { bands[i] = to; settings-changed(); }
+                        }
+                    }
+                }
+                SettingsGroup {
+                    heading: "Account";
+                    if !logged-in: Setting {
+                        label: "Not logged in";
+                        TextButton { label: "Log in"; clicked => { go(-2, ""); } }
+                    }
+                    if logged-in: HorizontalLayout {
+                        spacing: 16px;
+                        if account-photo != "": Cover { url: account-photo; side: 48px; radius: 24px; }
+                        Setting {
+                            horizontal-stretch: 1;
+                            label: account-name;
+                            detail: "The login stays in the Windows vault.";
+                            TextButton { label: "Log out"; clicked => { log-out(); } }
+                        }
+                    }
+                    if logged-in: Setting {
+                        label: "Client ID";
+                        detail: client-id;
+                        TextButton { label: "Open dashboard"; clicked => { open-dashboard(); } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "App";
+                    Setting {
+                        label: "Keep playing when the window closes";
+                        detail: "Suzu Music stays as an icon near the clock. Right-click it to quit.";
+                        Switch { tip: "Keep playing when the window closes"; on: keep-playing; clicked => { keep-playing = !keep-playing; settings-changed(); } }
+                    }
+                    Setting {
+                        label: "Open with Windows";
+                        detail: "When you turn on the computer.";
+                        for name[i] in ["Off", "Window", "Icon only"]: TextButton { label: name; tip: "Open with Windows: " + name; primary: startup == i; clicked => { startup = i; settings-changed(); } }
+                    }
+                    Setting {
+                        label: "Keyboard shortcuts";
+                        detail: "Play, skip, search and more without the mouse. Ctrl + / also opens the list.";
+                        TextButton { label: "See the list"; clicked => { show-shortcuts(); } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "Lyrics";
+                    Setting {
+                        label: "Lyrics timing";
+                        detail: "If the words light up before or after you hear them. Wireless headphones usually need later.";
+                        TextButton { label: "Earlier"; usable: lyrics-delay > -30; clicked => { lyrics-delay -= 1; settings-changed(); } }
+                        VerticalLayout {
+                            alignment: center;
+                            Text { width: 84px; horizontal-alignment: center; color: Palette.text; text: lyrics-delay == 0 ? "On time" : abs(lyrics-delay) / 10 + " s " + (lyrics-delay > 0 ? "later" : "earlier"); }
+                        }
+                        TextButton { label: "Later"; usable: lyrics-delay < 30; clicked => { lyrics-delay += 1; settings-changed(); } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "Appearance";
+                    Setting {
+                        label: "Zoom";
+                        detail: "Size of everything in the window. Ctrl + and Ctrl - also change it, and Ctrl 0 goes back to 100%.";
+                    }
+                    HorizontalLayout {
+                        for percent in [70, 80, 90, 100, 110, 120, 130]: ZoomStep { percent: percent; active: zoom == percent; clicked => { zoom-to(percent); } }
+                    }
+                    Setting {
+                        label: "Smooth motion";
+                        detail: "Pages glide when you scroll and buttons fade, even if Windows has its animation effects off.";
+                        Switch { tip: "Smooth motion"; on: always-animate; clicked => { always-animate = !always-animate; settings-changed(); } }
+                    }
+                    Setting {
+                        label: "Frame rate";
+                        detail: "Higher is smoother while something moves, and uses more of the processor.";
+                        for rate in [30, 60, 120]: TextButton { label: rate + " FPS"; primary: frames == rate; clicked => { frames = rate; settings-changed(); } }
+                    }
+                    Setting {
+                        label: "Sidebar";
+                        detail: "Your library on the left. Ctrl + B also shows and hides it.";
+                        Switch { tip: "Sidebar"; on: !sidebar-closed; clicked => { toggle-sidebar(); } }
+                    }
+                    Setting {
+                        label: "Sidebar and cover sizes";
+                        detail: "Back to how they were before you dragged them.";
+                        TextButton { label: "Reset"; usable: cover-side != 0px || sidebar-width != 272px; clicked => { cover-side = 0px; sidebar-width = 272px; } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "Storage";
+                    Setting {
+                        label: "History" + (history-size != "" ? " • " + history-size : "");
+                        detail: "Songs played, kept only on this computer.";
+                        TextButton { label: "Clear history"; usable: history.length > 0; clicked => { dialog = 7; } }
+                    }
+                    Setting {
+                        label: "Library" + (library-size != "" ? " • " + library-size : "");
+                        detail: "Playlists and songs, so they open right away. Logging out erases them.";
+                    }
+                    Setting { label: "Folder"; detail: data-folder; }
+                }
+                SettingsGroup {
+                    heading: "Updates";
+                    Setting {
+                        label: "Check for updates";
+                        detail: "Asks GitHub when the app opens. Nothing about you is sent.";
+                        Switch { tip: "Check for updates"; on: check-updates; clicked => { check-updates = !check-updates; settings-changed(); } }
+                    }
+                }
+                SettingsGroup {
+                    heading: "About";
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout { alignment: center; Image { source: @image-url("../assets/bell.svg"); width: 44px; height: 44px; } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: "Suzu Music " + app-version; color: Palette.text; font-size: 19px; font-weight: 700; }
+                            SmallText { text: "Made with Rust and Slint. An independent app, not affiliated with Spotify."; wrap: word-wrap; }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        TextButton { label: "Check now"; tip: "Check for updates now"; clicked => { look-for-update(); } }
+                        TextButton { label: "Project page"; clicked => { open-page("https://github.com/cavinatto/suzu-music"); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        SmallText { text: "Lyrics from"; vertical-alignment: center; }
+                        LinkText { label: "Better Lyrics"; tint: Palette.text; usable: true; clicked => { open-page("https://betterlyrics.org"); } }
+                        SmallText { text: "and"; vertical-alignment: center; }
+                        LinkText { label: "LRCLIB"; tint: Palette.text; usable: true; clicked => { open-page("https://lrclib.net"); } }
+                        Rectangle { }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        SmallText { text: Glyphs.full-heart; font-family: Glyphs.font; color: Palette.red; vertical-alignment: center; }
+                        SmallText { text: "Made with love by"; vertical-alignment: center; }
+                        LinkText { label: "Cavinato"; tint: Palette.text; usable: true; clicked => { open-page("https://github.com/cavinatto"); } }
+                        Rectangle { }
+                    }
+                }
+            }
+        }
+
+        if tab == -1 || (!logged-in && tab != -7): HorizontalLayout {
+            vertical-stretch: 1;
+            if !logged-in: VerticalLayout {
+                max-width: 590px;
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 12px;
+                if setup-seen: SmallText { text: "Step 4 of 4"; }
+                Text { text: "Log in to Spotify"; color: Palette.text; font-size: 32px; font-weight: 700; }
+                Text { text: "This brings your playlists and likes. Spotify asks each person to use their own Client ID, which is free."; color: Palette.muted; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "1. Create an app on Spotify's site. Any name will do. Tick Web API."; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    TextButton { label: "Open Spotify's site"; clicked => { redirect.select-all(); redirect.copy(); toast = "Address for step 2 copied"; open-page("https://developer.spotify.com/dashboard/create"); } }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "2. Under Redirect URIs, paste this:"; color: Palette.text; vertical-alignment: center; }
+                    redirect := LineEdit { text: redirect-address; read-only: true; horizontal-stretch: 1; }
+                    TextButton { label: "Copy"; clicked => { redirect.select-all(); redirect.copy(); } }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "3. Save, copy the Client ID and come back:"; color: Palette.text; vertical-alignment: center; }
+                    id := LineEdit {
+                        text: copied-id != "" ? copied-id : client-id;
+                        enabled: !waiting-login;
+                        placeholder-text: "Client ID";
+                        horizontal-stretch: 1;
+                        accepted(label) => { log-in(label); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    if !waiting-login: TextButton { label: "Log in"; primary: true; usable: id.text != ""; clicked => { log-in(id.text); } }
+                    if waiting-login: Text { text: "Finish logging in in your browser."; color: Palette.gold; vertical-alignment: center; }
+                    if waiting-login: TextButton { label: "Cancel"; clicked => { cancel(); } }
+                }
+            }
+            if tab == -1 && logged-in: ListView {
+                horizontal-stretch: 1;
+                property <int> restart-key: search-version + search-kind * 1000000;
+                changed restart-key => { self.content-y = 0px; }
+                changed content-y => {
+                    if (more-found[search-kind] && -self.content-y + self.visible-height > self.content-height - 200px) {
+                        more-found[search-kind] = false;
+                        search-more(search-kind);
+                    }
+                }
+                for item in found: SongRow {
+                    item: item;
+                    clickable: ready || search-kind != 0;
+                    active: item.uri == active-uri;
+                    menu(x, y) => { open-song-menu(item, false, false, x, y); }
+                    toggled => { toggle(); }
+                    clicked => { if search-kind == 0 { play-link(item.uri); } else { go(search-kind == 1 ? -4 : search-kind == 2 ? -3 : 2, item.uri); } }
+                    artist-clicked => { go(-4, item.artist-uri); }
+                }
+            }
+            if tab == -1 && logged-in && search != "" && search == search-box.text && found.length == 0: Text {
+                text: "Nothing found.";
+                color: Palette.muted;
+            }
+        }
+            }
+            }
+
+            if pane-open: Rectangle {
+                opacity: 0;
+                init => { self.opacity = 1; }
+                animate opacity { duration: 200ms; easing: ease-out; }
+                /// The panel's colour until the cover arrives.
+                property <color> found: Covers.tone(cover, Covers.received);
+                property <color> tone: pane == 2 && has-song && found.alpha > 0 ? found : Palette.panel;
+                animate tone { duration: 300ms; }
+                width: pane-width;
+                clip: true;
+                background: @linear-gradient(180deg, tone 0%, tone.mix(Palette.base, pane == 2 ? 0.6 : 1) 100%);
+                border-radius: 10px;
+                VerticalLayout {
+                    padding: 18px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for label[i] in ["Queue", "Lyrics"]: VerticalLayout {
+                            alignment: center;
+                            PaneTitle { label: label; on: pane == i + 1; clicked => { pane = i + 1; } }
+                        }
+                        Rectangle { }
+                        BarButton { width: 32px; height: 32px; text-size: 12px; glyph: Glyphs.close; tip: "Close the panel"; clicked => { pane = 0; } }
+                    }
+                    if pane == 2 && romans.length > 0: HorizontalLayout {
+                        Chip { label: "Romanization"; on: romanize; tint: Palette.text; clicked => { romanize = !romanize; settings-changed(); } }
+                        Rectangle { }
+                    }
+                    if pane == 2: LyricsView {
+                        vertical-stretch: 1;
+                        lines: lyrics;
+                        line: lyrics-line;
+                        timed: lyrics-timed;
+                        status: lyrics-status;
+                        words: lyrics-words;
+                        sung: lyrics-sung;
+                        romans: romans-shown;
+                        text-size: 21px;
+                        lit: white;
+                        dim: white;
+                        rest: 0.35;
+                        clicked(i) => { seek-line(i); }
+                    }
+                    if pane == 1 && has-song: Text { text: "Now playing"; color: Palette.text; font-weight: 600; }
+                    if pane == 1 && has-song: SongTile {
+                        property <Item> song: { name: root.name, artist: root.artist, duration: root.duration, uri: root.active-uri, cover: root.cover, artist-uri: root.artist-uri, is-song: true };
+                        item: song;
+                        active: true;
+                        show-duration: true;
+                        artist-clicked => { go(-4, song.artist-uri); }
+                        menu(x, y) => { open-song-menu(song, false, false, x, y); }
+                    }
+                    if pane == 1 && queue.length > 0: Text { text: "Next up"; color: Palette.text; font-weight: 600; }
+                    if pane == 1 && queue.length == 0: Text {
+                        text: remote != "" ? "The queue only shows up here while the music plays on this computer." : "The next songs will show up here.";
+                        color: Palette.muted;
+                        wrap: word-wrap;
+                    }
+                    // Soloist has no way to jump to a place in the queue, so these songs take no click.
+                    if pane == 1: ListView {
+                        vertical-stretch: 1;
+                        for song in queue: SongTile {
+                            item: song;
+                            show-duration: true;
+                            artist-clicked => { go(-4, song.artist-uri); }
+                            menu(x, y) => { open-song-menu(song, false, false, x, y); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 84px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 16px;
+                spacing: 20px;
+                // Both sides have the same width, so the controls sit in the middle.
+                HorizontalLayout {
+                    width: root.player-side;
+                    spacing: 14px;
+                    VerticalLayout { alignment: center; Cover { url: cover; side: 56px; } }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: has-song ? name : "Nothing playing"; color: Palette.text; font-weight: 600; overflow: elide; }
+                        LinkText { label: artist; usable: logged-in && artist-uri != ""; clicked => { if full-lyrics { toggle-full-lyrics(); } go(-4, artist-uri); } }
+                    }
+                    if has-song && logged-in: VerticalLayout { alignment: center; Heart { uri: active-uri; } }
+                }
+                Rectangle { }
+                VerticalLayout {
+                    // Grows before the side spaces, up to this limit.
+                    horizontal-stretch: 1000;
+                    max-width: 640px;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; IconButton { icon: @image-url("../assets/icons/shuffle.svg"); tip: "Shuffle"; toggles: true; is-active: shuffle; usable: ready; clicked => { shuffle-changed(!shuffle); } } }
+                        VerticalLayout { alignment: center; IconButton { icon: @image-url("../assets/icons/previous.svg"); tip: "Previous song"; usable: ready; clicked => { previous(); } } }
+                        IconButton {
+                            primary: true;
+                            pale: true;
+                            size: 40px;
+                            usable: ready;
+                            icon: playing ? @image-url("../assets/icons/pause.svg") : @image-url("../assets/icons/play.svg");
+                            tip: playing ? "Pause" : "Play";
+                            clicked => { toggle(); }
+                        }
+                        VerticalLayout { alignment: center; IconButton { icon: @image-url("../assets/icons/next.svg"); tip: "Next song"; usable: ready; clicked => { next(); } } }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: repeat == 2 ? @image-url("../assets/icons/repeat-one.svg") : @image-url("../assets/icons/repeat.svg");
+                                tip: repeat == 0 ? "Repeat off" : repeat == 1 ? "Repeating the list" : "Repeating the song";
+                                toggles: true;
+                                is-active: repeat != 0;
+                                usable: ready;
+                                clicked => { repeat-changed(); }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        SmallText { text: time; vertical-alignment: center; min-width: 34px; horizontal-alignment: right; }
+                        Bar { tip: "Position in the song"; value: progress; tint: Palette.red; usable: ready && has-song; adjusted(v) => { seek(v); } }
+                        SmallText { text: duration; vertical-alignment: center; min-width: 34px; }
+                    }
+                }
+                Rectangle { }
+                VerticalLayout {
+                    width: root.player-side;
+                    alignment: center;
+                    spacing: 2px;
+                    if remote != "": SmallText { text: "Playing on " + remote; color: Palette.gold; horizontal-alignment: right; overflow: elide; }
+                    HorizontalLayout {
+                        alignment: end;
+                        // With the volume, the five buttons fill the width exactly.
+                        spacing: root.width > 1050px ? 8px : 4px;
+                        if logged-in: BarButton { width: 32px; height: 32px; glyph: Glyphs.lyrics; tip: "Lyrics"; active: pane == 2 && !full-lyrics; clicked => { if full-lyrics { toggle-full-lyrics(); } else { toggle-lyrics(); } } }
+                        if logged-in: BarButton { width: 32px; height: 32px; glyph: Glyphs.list; tip: "Queue"; active: pane == 1 && !full-lyrics; clicked => { if full-lyrics { toggle-full-lyrics(); pane = 1; } else { pane = pane == 1 ? 0 : 1; } } }
+                        if logged-in: BarButton { width: 32px; height: 32px; glyph: Glyphs.devices; tip: "Devices"; active: remote != ""; clicked => { load-devices(); dialog = 5; } }
+                        BarButton { width: 32px; height: 32px; glyph: level == 0 ? Glyphs.mute : level < 0.5 ? Glyphs.low-sound : Glyphs.sound; tip: level > 0 ? "Mute" : "Unmute"; usable: ready; clicked => { toggle-mute(); } }
+                        VerticalLayout {
+                            alignment: center;
+                            width: root.width > 1050px ? 96px : 56px;
+                            Bar { tip: "Volume"; value: level; tint: Palette.text; knob: true; usable: ready; live: true; adjusted(v) => { volume(v); } }
+                        }
+                        if logged-in: BarButton { width: 32px; height: 32px; glyph: full-lyrics ? Glyphs.leave-full-screen : Glyphs.enter-full-screen; tip: full-lyrics ? "Leave full screen" : "Full screen lyrics"; active: full-lyrics; usable: has-song || full-lyrics; clicked => { toggle-full-lyrics(); } }
+                    }
+                }
+            }
+        }
+    }
+
+    if setup-step > 0 && tab != -7: first-run := Rectangle {
+        y: bar.height;
+        width: 100%;
+        height: parent.height - self.y;
+        background: Palette.base;
+        clip: true;
+        // Nothing behind can be clicked.
+        TouchArea { }
+        Flower { x: flower.x; y: flower.y - first-run.y; }
+        VerticalLayout {
+            x: 56px;
+            width: min(parent.width - 112px, 560px);
+            alignment: center;
+            spacing: 22px;
+            if setup-step == 1: SetupStep {
+                step: 1;
+                heading: "Let's get the music playing";
+                detail: "The sound comes from Soloist, Spotify's own player. It is downloaded straight from Spotify and stays up to date by itself. You need Spotify Premium, and using it means accepting Spotify's terms.";
+                error: setup-error;
+                if setup-busy == "": HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    TextButton { label: "Download Soloist"; primary: true; clicked => { get-soloist(); } }
+                    TextButton { label: "Spotify's official page"; clicked => { open-page("https://developer.spotify.com/documentation/soloist"); } }
+                }
+                if setup-busy != "": Text { text: setup-busy; color: Palette.gold; }
+                if setup-busy != "": Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Palette.rail;
+                    Rectangle { x: 0; width: parent.width * clamp(download-part, 0, 1); border-radius: 2px; background: Palette.red; }
+                }
+            }
+            if setup-step == 2: SetupStep {
+                step: 2;
+                heading: changing-key ? "A new key" : "Your key";
+                detail: "Spotify gives each Premium account a key of its own. Open the page, log in, create the key and copy it. Then come back here.";
+                error: setup-error;
+                if setup-busy == "": HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    TextButton { label: "Open Spotify's page"; primary: copied-key == ""; clicked => { open-key-page(); } }
+                    if copied-key == "": TextButton { label: "I copied it"; clicked => { setup-error = ""; read-clipboard(); if copied-key == "" { setup-error = "What is copied does not look like a key. Copy it again on Spotify's page."; } } }
+                    if copied-key != "": TextButton { label: "Save key"; primary: true; clicked => { save-key(copied-key); } }
+                }
+                if setup-busy != "": Text { text: setup-busy; color: Palette.gold; }
+                if copied-key != "" && setup-busy == "": Text { text: copied-hint; color: Palette.text; wrap: word-wrap; }
+                SmallText { text: "It is like a password: never share it. Suzu Music hands it to Soloist and keeps no copy. On this screen, the app looks at what you copied to find the key."; wrap: word-wrap; }
+            }
+            if setup-step == 3: SetupStep {
+                step: 3;
+                heading: "Pick Suzu Music in Spotify";
+                detail: "Just this once. In the Spotify app, on this computer or on a phone on the same network, play any song, open the list of devices and pick \"Suzu Music\".";
+                error: setup-error;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    TextButton { label: "Open Spotify"; primary: true; clicked => { open-spotify(); } }
+                    TextButton { label: "Change key"; clicked => { changing-key = true; } }
+                }
+                Text { text: "Waiting for Spotify."; color: Palette.gold; }
+                SmallText { text: "If Windows asks whether Soloist can use the network, allow it. Without that, Spotify cannot find this computer."; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                LinkText { label: changing-key ? "Cancel" : "Set up later"; usable: true; clicked => { if changing-key { changing-key = false; } else { setup-later = true; } } }
+            }
+        }
+    }
+
+    bar := Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 56px;
+        WindowMoveArea {
+            TouchArea { double-clicked => { root.maximized = !root.maximized; } }
+        }
+        HorizontalLayout {
+            x: 18px;
+            width: self.preferred-width;
+            spacing: 9px;
+            Image { source: @image-url("../assets/bell.svg"); width: 24px; }
+            if simulated: Text { text: "Simulated"; color: Palette.gold; font-weight: 600; vertical-alignment: center; }
+            Rectangle { width: 4px; }
+            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.sidebar; tip: sidebar-shown ? "Hide sidebar" : "Show sidebar"; clicked => { flip-sidebar(); } } }
+            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-back; tip: "Back"; usable: can-go-back; clicked => { go-back(); } } }
+            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-forward; tip: "Forward"; usable: can-go-forward; clicked => { go-forward(); } } }
+        }
+        HorizontalLayout {
+            x: (parent.width - self.width) / 2;
+            y: 7px;
+            width: min(560px, root.width - 540px);
+            height: 42px;
+            spacing: 8px;
+            BarButton { width: 42px; height: 42px; back: Palette.raised; glyph: Glyphs.house; tip: "Home"; text-size: 18px; lit-tint: Palette.text; active: tab == -2; clicked => { go(-2, ""); } }
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Palette.raised;
+                border-width: 1px;
+                border-color: search-box.has-focus ? Palette.text : transparent;
+                border-radius: 21px;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    Text { text: Glyphs.magnifier; font-family: Glyphs.font; font-size: 15px; color: Palette.muted; vertical-alignment: center; }
+                    search-box := TextField {
+                        horizontal-stretch: 1;
+                        enabled: ready || logged-in;
+                        hint: "What do you want to play?";
+                        accepted(label) => {
+                            typing-pause.running = false;
+                            if is-link(label) { play-link(label); self.text = ""; leave-search(); } else { run-search(); }
+                        }
+                        edited(label) => {
+                            if label == "" { typing-pause.running = false; leave-search(); } else { typing-pause.running = true; typing-pause.restart(); }
+                        }
+                    }
+                    if search-box.text != "": VerticalLayout {
+                        alignment: center;
+                        BarButton { width: 28px; height: 28px; glyph: Glyphs.close; tip: "Clear search"; text-size: 9px; clicked => { typing-pause.running = false; search-box.text = ""; leave-search(); } }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            x: parent.width - self.width;
+            width: self.preferred-width;
+            if logged-in: VerticalLayout { alignment: center; padding-right: 4px; BarButton { picture: tab == -8 ? garden-icon-lit : garden-icon; tip: "Your garden"; named: true; active: tab == -8; clicked => { garden-picked = 0; go(-8, ""); } } }
+            VerticalLayout { alignment: center; padding-right: 8px; BarButton { glyph: Glyphs.settings; tip: "Settings"; named: true; active: tab == -7; clicked => { go(-7, ""); } } }
+            if logged-in: VerticalLayout {
+                alignment: center;
+                padding-right: 10px;
+                avatar := Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 18px;
+                    border-width: 2px;
+                    border-color: account-touch.has-hover || account-focus.has-focus ? Palette.gold : Palette.border;
+                    accessible-role: button;
+                    accessible-label: "Account: " + account-name;
+                    accessible-action-default => { menu.show(); }
+                    if account-photo == "": Text { text: Glyphs.person; font-family: Glyphs.font; font-size: 15px; color: Palette.muted; horizontal-alignment: center; vertical-alignment: center; }
+                    if account-photo != "": Cover { x: 3px; y: 3px; url: account-photo; side: 30px; radius: 15px; }
+                    account-focus := FocusScope {
+                        key-pressed(e) => {
+                            if e.text == " " || e.text == Key.Return { menu.show(); return accept; }
+                            reject
+                        }
+                        account-touch := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+                    }
+                    menu := PopupWindow {
+                        x: parent.width - self.width;
+                        y: 44px;
+                        width: 220px;
+                        close-policy: close-on-click;
+                        Rectangle {
+                            background: Palette.panel;
+                            border-width: 1px;
+                            border-color: Palette.border;
+                            border-radius: 10px;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 4px;
+                                SmallText { text: "Spotify account"; }
+                                Text { text: account-name; color: Palette.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                                Rectangle { height: 8px; }
+                                TextButton { label: "Log out"; clicked => { log-out(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            WindowButton { glyph: Glyphs.minimize; tip: "Minimize"; clicked => { root.minimized = true; } }
+            WindowButton { glyph: root.maximized ? Glyphs.restore : Glyphs.toggle-maximized; tip: root.maximized ? "Restore" : "Maximize"; clicked => { root.maximized = !root.maximized; } }
+            WindowButton { glyph: Glyphs.close; tip: "Close"; tint: Palette.red; clicked => { close-window(); } }
+        }
+    }
+    // Waits for the person to stop typing, to save Spotify's limit.
+    typing-pause := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => { self.running = false; run-search(); }
+    }
+
+    // The player stays below, at the same place as in the window.
+    if full-lyrics: full-page := Rectangle {
+        opacity: 0;
+        init => { self.opacity = 1; }
+        animate opacity { duration: 250ms; easing: ease-out; }
+        y: 0;
+        height: parent.height - 100px;
+        background: Palette.base;
+        clip: true;
+        property <length> side: min(self.width * 0.32, self.height - 250px);
+        // Nothing underneath gets the clicks.
+        TouchArea { }
+        Flower { x: parent.width - 660px; y: 40px; width: 800px; height: 900px; opacity: 0.16; }
+        HorizontalLayout {
+            padding-left: parent.width * 0.06;
+            padding-right: parent.width * 0.06;
+            padding-top: 76px;
+            spacing: parent.width * 0.05;
+            VerticalLayout {
+                width: full-page.side;
+                alignment: center;
+                spacing: 6px;
+                Cover { url: large-cover; meanwhile: cover; side: full-page.side; }
+                Rectangle { height: 12px; }
+                Text { text: name; color: Palette.text; font-size: 30px; font-weight: 700; wrap: word-wrap; }
+                LinkText { label: artist; text-size: 17px; usable: artist-uri != ""; clicked => { toggle-full-lyrics(); go(-4, artist-uri); } }
+            }
+            LyricsView {
+                horizontal-stretch: 1;
+                lines: lyrics;
+                line: lyrics-line;
+                timed: lyrics-timed;
+                status: lyrics-status;
+                words: lyrics-words;
+                sung: lyrics-sung;
+                romans: romans-shown;
+                text-size: clamp(root.width * 0.021, 24px, 46px);
+                rest: 0.3;
+                // Above the soft edge below.
+                tail: 96px;
+                clicked(i) => { seek-line(i); }
+            }
+        }
+        // The lines come and go softly at the edges.
+        Rectangle { y: 0; height: 110px; background: @linear-gradient(180deg, Palette.base 60%, Palette.base.with-alpha(0) 100%); }
+        Rectangle { y: parent.height - self.height; height: 90px; background: @linear-gradient(0deg, Palette.base 0%, Palette.base.with-alpha(0) 100%); }
+        Text { x: 40px; y: 26px; text: "Lyrics"; color: Palette.text; font-size: 20px; font-weight: 700; }
+        BarButton { x: parent.width - 60px; y: 20px; glyph: Glyphs.leave-full-screen; tip: "Leave full screen"; clicked => { toggle-full-lyrics(); } }
+    }
+
+    toast-timer := Timer { interval: 2600ms; running: false; triggered => { self.running = false; toast = ""; } }
+    if toast != "": Rectangle {
+        y: parent.height - 160px;
+        width: min(self.preferred-width, root.width - 60px);
+        height: 38px;
+        border-radius: 19px;
+        background: Palette.panel;
+        border-width: 1px;
+        border-color: Palette.gold;
+        accessible-role: text;
+        accessible-label: toast;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            SmallText { text: toast; color: Palette.text; vertical-alignment: center; overflow: elide; }
+        }
+    }
+
+    if dialog == 1: Dialog {
+        heading: "Add to playlist";
+        cancel => { close-dialog(); }
+        TextButton { label: "New playlist"; clicked => { ask-name(2, dialog-about); } }
+        ListView {
+            height: min(own-lists.length * 56px, root.height - 260px);
+            for list in own-lists: SidebarItem {
+                label: list.name;
+                detail: list.detail;
+                photo: list.thumb;
+                clicked => { add-to-playlist(list.id, dialog-about); close-dialog(); }
+            }
+        }
+    }
+    if dialog == 2 || dialog == 3: Dialog {
+        heading: dialog == 2 ? "New playlist" : "Rename playlist";
+        cancel => { close-dialog(); }
+        function done() {
+            if field.text != "" {
+                if dialog == 2 { create-playlist(field.text, dialog-about); } else { rename-playlist(dialog-about, field.text); }
+                close-dialog();
+            }
+        }
+        Rectangle {
+            height: 40px;
+            background: Palette.base;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: field.has-focus ? Palette.gold : Palette.border;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                field := TextField { hint: "Name"; accepted => { done(); } }
+            }
+            init => { field.focus(); }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            TextButton { label: "Cancel"; clicked => { close-dialog(); } }
+            TextButton { label: dialog == 2 ? "Create" : "Rename"; primary: true; usable: field.text != ""; clicked => { done(); } }
+        }
+    }
+    if dialog == 5: Dialog {
+        heading: "Play on";
+        box-width: 340px;
+        cancel => { close-dialog(); }
+        for device[i] in devices: SidebarItem {
+            plain: true;
+            label: device.name;
+            active: device.active;
+            clicked => { pick-device(i); close-dialog(); }
+        }
+        SmallText { text: devices.length == 0 ? "Looking for devices." : "Missing one? Open Spotify on it and come back."; wrap: word-wrap; }
+    }
+    if dialog == 4: Dialog {
+        heading: "Keyboard shortcuts";
+        cancel => { close-dialog(); }
+        for line in [
+            { keys: "Space", does: "Play or pause" },
+            { keys: "Ctrl + ← / →", does: "Previous or next song" },
+            { keys: "Shift + ← / →", does: "Back or ahead 10 seconds" },
+            { keys: "Ctrl + ↑ / ↓", does: "Volume" },
+            { keys: "S / R", does: "Shuffle / repeat" },
+            { keys: "L", does: "Like or unlike the song" },
+            { keys: "Y / F11", does: "Lyrics / full screen lyrics" },
+            { keys: "M", does: "Mute" },
+            { keys: "Ctrl + F", does: "Search" },
+            { keys: "Ctrl + H", does: "Home" },
+            { keys: "Ctrl + B", does: "Show or hide the sidebar" },
+            { keys: "Ctrl + + / -", does: "Zoom. Ctrl + 0 goes back to 100%" },
+            { keys: "Alt + ← / →", does: "Back or forward" },
+            { keys: "F5", does: "Reload the library" },
+            { keys: "Ctrl + /", does: "This list" },
+        ]: HorizontalLayout {
+            SmallText { text: line.keys; width: 130px; }
+            SmallText { text: line.does; color: Palette.text; horizontal-stretch: 1; }
+        }
+    }
+
+    if dialog == 6: Dialog {
+        heading: (menu-list.own ? "Delete " : "Remove ") + menu-list.name + "?";
+        cancel => { close-dialog(); }
+        Text {
+            text: menu-list.own ? "It goes away on all your devices. For 90 days you can bring it back on Spotify's site, under Recover playlists." : "It leaves your library. The person who made it keeps it.";
+            color: Palette.muted;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            TextButton { label: "Cancel"; clicked => { close-dialog(); } }
+            TextButton { label: menu-list.own ? "Delete" : "Remove"; primary: true; clicked => { delete-playlist(menu-list.id); close-dialog(); } }
+        }
+    }
+
+    if dialog == 7: Dialog {
+        heading: "Clear the history?";
+        cancel => { close-dialog(); }
+        Text { text: "This cannot be undone. Spotify still remembers your last 50 songs, so those show up again. Your garden comes from the history, so it starts over."; color: Palette.muted; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            TextButton { label: "Cancel"; clicked => { close-dialog(); } }
+            TextButton { label: "Clear"; primary: true; clicked => { clear-history(); close-dialog(); } }
+        }
+    }
+
+    if menu-kind == 1: FloatingMenu {
+        at-x: menu-x;
+        at-y: menu-y;
+        close-menu => { menu-kind = 0; }
+        if menu-song.is-song: MenuEntry { label: "Add to queue"; glyph: Glyphs.list; clicked => { Actions.add-to-queue(menu-song.uri); menu-kind = 0; } }
+        if menu-song.is-song: MenuEntry { label: "Add to playlist"; glyph: Glyphs.add; clicked => { ask-name(1, menu-song.uri); menu-kind = 0; } }
+        if menu-song.is-song: MenuEntry {
+            property <bool> liked: Actions.is-liked(menu-song.uri, Actions.likes);
+            label: liked ? "Remove from Liked Songs" : "Save to Liked Songs";
+            glyph: liked ? Glyphs.full-heart : Glyphs.heart;
+            clicked => { Actions.toggle-like(menu-song.uri); menu-kind = 0; }
+        }
+        if menu-can-move: MenuEntry { label: "Move to top"; glyph: Glyphs.up; clicked => { move-song(menu-song.position, rows[0].position); menu-kind = 0; } }
+        if menu-can-move: MenuEntry { label: "Move to bottom"; glyph: Glyphs.down; clicked => { move-song(menu-song.position, rows[rows.length - 1].position + 1); menu-kind = 0; } }
+        if menu-can-edit: MenuEntry { label: "Remove from this playlist"; glyph: Glyphs.remove; danger: true; clicked => { remove-song(menu-song.uri); menu-kind = 0; } }
+        if menu-song.is-song: MenuLine { }
+        if menu-song.artist-uri != "": MenuEntry { label: "Go to artist"; glyph: Glyphs.person; clicked => { go(-4, menu-song.artist-uri); menu-kind = 0; } }
+        if menu-song.album-uri != "": MenuEntry { label: "Go to album"; glyph: Glyphs.album; clicked => { go(-3, menu-song.album-uri); menu-kind = 0; } }
+        MenuEntry { label: "Copy link"; glyph: Glyphs.link; clicked => { Actions.copy(Actions.link-of(menu-song.uri)); menu-kind = 0; } }
+        MenuEntry { label: "Open in Spotify"; glyph: Glyphs.open; clicked => { Actions.open-in-spotify(menu-song.uri); menu-kind = 0; } }
+    }
+    if menu-kind == 2: FloatingMenu {
+        at-x: menu-x;
+        at-y: menu-y;
+        close-menu => { menu-kind = 0; }
+        if !menu-list.hidden: MenuEntry { label: menu-list.pinned ? "Unpin" : "Pin to top"; glyph: menu-list.pinned ? Glyphs.unpin : Glyphs.pin; clicked => { toggle-pinned(menu-list.id); menu-kind = 0; } }
+        MenuEntry { label: menu-list.hidden ? "Show in sidebar" : "Hide from sidebar"; glyph: menu-list.hidden ? Glyphs.view : Glyphs.hide; clicked => { toggle-hidden(menu-list.id); menu-kind = 0; } }
+        if menu-list.own: MenuEntry { label: "Rename"; glyph: Glyphs.rename; clicked => { ask-name(3, menu-list.id); menu-kind = 0; } }
+        MenuEntry { label: "Copy link"; glyph: Glyphs.link; clicked => { Actions.copy(Actions.link-of("spotify:playlist:" + menu-list.id)); menu-kind = 0; } }
+        MenuEntry { label: "Open in Spotify"; glyph: Glyphs.open; clicked => { Actions.open-in-spotify("spotify:playlist:" + menu-list.id); menu-kind = 0; } }
+        MenuLine { }
+        MenuEntry { label: menu-list.own ? "Delete" : "Remove from library"; glyph: Glyphs.delete; danger: true; clicked => { dialog = 6; menu-kind = 0; } }
+    }
+
+    if menu-kind == 3: FloatingMenu {
+        at-x: menu-x;
+        at-y: menu-y;
+        close-menu => { menu-kind = 0; }
+        for label[i] in library-kinds: MenuEntry {
+            label: label;
+            glyph: i == 0 ? Glyphs.list : i == 1 ? Glyphs.album : Glyphs.person;
+            on: library-kind == i;
+            clicked => { library-kind = i; if i != 0 { open-shelf(); } menu-kind = 0; }
+        }
+        if hidden-count > 0: MenuLine { }
+        if hidden-count > 0: MenuEntry {
+            label: "Show hidden playlists";
+            glyph: Glyphs.view;
+            on: show-hidden;
+            clicked => { library-kind = 0; toggle-show-hidden(); menu-kind = 0; }
+        }
+    }
+
+    /// Slint only copies from a text field, so the link goes through this one.
+    clipboard := TextInput { x: -10px; width: 1px; height: 1px; visible: false; accessible-role: none; }
+    public function copy-text(text: string) { clipboard.text = text; clipboard.select-all(); clipboard.copy(); }
+}
