@@ -22,6 +22,10 @@ pub struct Settings {
     pub zoom: i32,
     /// Lyrics in other alphabets also come in Latin letters.
     pub romanize: bool,
+    /// Lyrics also come in another language.
+    pub translate: bool,
+    /// Which one, or empty for the one of Windows.
+    pub translate_to: String,
     /// Moves smoothly even if Windows has its animation effects off.
     pub always_animate: bool,
     /// The most times the window is drawn in a second.
@@ -34,7 +38,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { keep_playing: false, normalize: None, check_updates: true, setup_done: false, zoom: 100, romanize: true, always_animate: false, frames: 60, lyrics_delay: 0, equalizer: false, gains: Gains::default() }
+        Self { keep_playing: false, normalize: None, check_updates: true, setup_done: false, zoom: 100, romanize: true, translate: false, translate_to: String::new(), always_animate: false, frames: 60, lyrics_delay: 0, equalizer: false, gains: Gains::default() }
     }
 }
 

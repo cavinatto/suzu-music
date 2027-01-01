@@ -144,7 +144,8 @@ No server of its own, no ads, no tracking.
 - **On your computer:** the login, in the Windows vault, and your playlists and history, until you log out.
 - **What leaves it:** the app talks to Spotify, to [Better Lyrics](https://betterlyrics.org) and
   [LRCLIB](https://lrclib.net) for the lyrics (they get the song's name, artist, album and length), and to GitHub to
-  look for new versions, which you can turn off.
+  look for new versions, which you can turn off. If you turn on **Translation**, Google Translate gets the lines of
+  the lyrics.
 
 ## Help
 
@@ -186,7 +187,7 @@ the 90 days of each version are over.
 | `src/main.rs` | Connects the window to the rest |
 | `src/soloist.rs`, `src/state.rs`, `src/setup.rs` | Download Soloist, start it and follow what is playing |
 | `src/api.rs`, `src/library.rs` | Login, Web API, playlists, likes and search |
-| `src/lyrics.rs`, `src/romanize.rs` | Lyrics, and lyrics in Latin letters |
+| `src/lyrics.rs`, `src/romanize.rs`, `src/translate.rs` | Lyrics, in Latin letters and translated |
 | `src/covers.rs`, `src/shelves.rs`, `src/garden.rs` | Covers, the home page and the garden |
 | `src/media.rs`, `src/taskbar.rs` | Media keys and the taskbar buttons |
 | `src/installer.rs`, `src/update.rs` | Installer and notice of new versions |

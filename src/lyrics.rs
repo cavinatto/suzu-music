@@ -21,17 +21,25 @@ const KEPT: u64 = 60;
 pub struct Sources {
     pub lrclib: String,
     pub better: String,
+    /// Google Translate.
+    pub google: String,
     pub folder: PathBuf,
 }
 
 impl Sources {
     pub fn new(folder: PathBuf) -> Self {
-        Self { lrclib: "https://lrclib.net".into(), better: "https://api.betterlyrics.org".into(), folder }
+        Self { lrclib: "https://lrclib.net".into(), better: "https://api.betterlyrics.org".into(), google: "https://translate.googleapis.com".into(), folder }
     }
 
     pub fn simulated(port: u16, folder: PathBuf) -> Self {
         let here = format!("http://127.0.0.1:{port}");
-        Self { lrclib: here.clone(), better: here, folder }
+        Self { lrclib: here.clone(), better: here.clone(), google: here, folder }
+    }
+
+    /// Where this song's lyrics stay.
+    pub fn file(&self, uri: &str) -> Option<PathBuf> {
+        let id = uri.rsplit(':').next().unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).collect::<String>();
+        (!id.is_empty()).then(|| self.folder.join(id).with_extension("json"))
     }
 }
 
@@ -100,8 +108,7 @@ impl Lyrics {
 /// `Ok(None)` if nobody added this song's lyrics yet. `early` gets the lyrics without the time of
 /// each word, while the other places are asked. Slow: not for the window's own thread.
 pub fn find(sources: &Sources, track: &Track, early: impl FnOnce(Lyrics)) -> Result<Option<Lyrics>, api::ApiError> {
-    let id = track.uri.rsplit(':').next().unwrap_or_default().chars().filter(char::is_ascii_alphanumeric).collect::<String>();
-    let file = (!id.is_empty()).then(|| sources.folder.join(id).with_extension("json"));
+    let file = sources.file(&track.uri);
     let today = Local::now().date_naive();
     let stored = file.as_ref().and_then(|f| serde_json::from_slice::<(NaiveDate, Lyrics)>(&fs::read(f).ok()?).ok());
     if let Some((day, lyrics)) = &stored && (lyrics.instrumental || !lyrics.words.is_empty() || (today - *day).num_days() < DAYS) {

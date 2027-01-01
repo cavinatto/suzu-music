@@ -19,6 +19,7 @@ mod state;
 mod storage;
 #[cfg(windows)]
 mod taskbar;
+mod translate;
 mod update;
 
 use std::{
@@ -598,6 +599,9 @@ fn wire_settings(
     window.set_check_updates(settings.check_updates);
     window.set_setup_done(settings.setup_done);
     window.set_romanize(settings.romanize);
+    window.set_translate(settings.translate);
+    window.set_languages(ModelRc::new(VecModel::from_iter(translate::LANGUAGES.map(|(_, name)| name.into()))));
+    window.set_translate_to(translate::place(&settings.translate_to) as i32);
     window.set_always_animate(settings.always_animate);
     window.set_frames(settings.frames.clamp(30, 120));
     window.set_lyrics_delay(settings.lyrics_delay.clamp(-30, 30));
@@ -607,7 +611,7 @@ fn wire_settings(
     window.on_settings_changed(move || {
         let Some(j) = weak.upgrade() else { return };
         let (settings, starts) = &mut *saved.borrow_mut();
-        let mut fresh = Settings { keep_playing: j.get_keep_playing(), check_updates: j.get_check_updates(), setup_done: j.get_setup_done(), zoom: j.get_zoom(), romanize: j.get_romanize(), always_animate: j.get_always_animate(), frames: j.get_frames(), lyrics_delay: j.get_lyrics_delay(), equalizer: j.get_equalizer(), gains: gains(&j), ..settings.clone() };
+        let mut fresh = Settings { keep_playing: j.get_keep_playing(), check_updates: j.get_check_updates(), setup_done: j.get_setup_done(), zoom: j.get_zoom(), romanize: j.get_romanize(), translate: j.get_translate(), translate_to: translate::LANGUAGES[j.get_translate_to() as usize].0.into(), always_animate: j.get_always_animate(), frames: j.get_frames(), lyrics_delay: j.get_lyrics_delay(), equalizer: j.get_equalizer(), gains: gains(&j), ..settings.clone() };
         if j.get_normalize() != settings.normalize.unwrap_or(true) {
             fresh.normalize = Some(j.get_normalize());
             let _ = requests.send(Request::Normalize(j.get_normalize()));
@@ -616,6 +620,13 @@ fn wire_settings(
             tray(fresh.keep_playing);
         }
         apply_zoom(&j);
+        if fresh.translate_to != settings.translate_to {
+            LYRICS.with_borrow_mut(|l| l.translations.clear());
+            j.set_translations(ModelRc::default());
+        }
+        if fresh.translate && (!settings.translate || fresh.translate_to != settings.translate_to) {
+            LYRICS.with_borrow_mut(|l| show_translation(&j, l));
+        }
         if fresh.sound() != settings.sound() {
             let _ = requests.send(Request::Equalizer(fresh.sound()));
         }
@@ -930,6 +941,9 @@ struct LyricsOnScreen {
     line: i32,
     /// `None` means nobody added the lyrics yet.
     known: HashMap<String, Option<Lyrics>>,
+    translations: HashMap<String, Vec<String>>,
+    /// Songs whose translation is on its way.
+    translating: HashSet<String>,
 }
 
 impl LyricsOnScreen {
@@ -984,7 +998,10 @@ fn show_lyrics(j: &MainWindow, track: Option<&Track>) {
         l.uri.clone_from(&track.uri);
         l.line = -1;
         match l.known.get(&track.uri) {
-            Some(Some(lyrics)) => set_lyrics(j, "", Some(lyrics)),
+            Some(Some(lyrics)) => {
+                set_lyrics(j, "", Some(lyrics));
+                show_translation(j, l);
+            }
             Some(None) => set_lyrics(j, NO_LYRICS, None),
             None => {
                 set_lyrics(j, "Looking for the lyrics.", None);
@@ -1011,13 +1028,61 @@ fn show_lyrics(j: &MainWindow, track: Option<&Track>) {
                             _ => {}
                         }
                         if let Ok(found) = found {
+                            // The lines may be other than the early ones.
+                            l.translations.remove(&track.uri);
                             l.known.insert(track.uri, found);
+                            if on_screen {
+                                show_translation(&j, l);
+                            }
                         }
                     }));
                 });
             }
         }
     });
+}
+
+/// Shows the translation of the song on screen, asking for it if the person wants one.
+fn show_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen) {
+    let uri = on_screen.uri.clone();
+    if let Some(translation) = on_screen.translations.get(&uri) {
+        // Nothing to translate, so the lyrics stay as they are.
+        let any = translation.iter().any(|line| !line.is_empty());
+        return j.set_translations(lines_model(if any { translation } else { &[] }));
+    }
+    let Some(lines) = on_screen.shown().map(|l| l.lines.clone()).filter(|l| !l.is_empty()) else { return };
+    let Some(file) = on_screen.sources.file(&uri).filter(|_| j.get_translate()) else { return };
+    if !on_screen.translating.insert(uri.clone()) {
+        return;
+    }
+    let (address, weak, to) = (on_screen.sources.google.clone(), j.as_weak(), j.get_translate_to());
+    std::thread::spawn(move || {
+        let found = translate::find(&address, &file, &lines, translate::LANGUAGES[to as usize].0);
+        let _ = weak.upgrade_in_event_loop(move |j| LYRICS.with_borrow_mut(|l| {
+            l.translating.remove(&uri);
+            let same = l.known.get(&uri).and_then(Option::as_ref).is_some_and(|now| now.lines == lines);
+            match found {
+                // Another language was picked meanwhile, so it asks for that one below.
+                _ if j.get_translate_to() != to => {}
+                Ok(found) if same => { l.translations.insert(uri.clone(), found); }
+                // Asks again the next time the song is opened.
+                Err(e) => {
+                    if l.uri == uri {
+                        j.set_toast(e.into());
+                    }
+                    return;
+                }
+                Ok(_) => {}
+            }
+            if l.uri == uri {
+                show_translation(&j, l);
+            }
+        }));
+    });
+}
+
+fn lines_model(lines: &[String]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from_iter(lines.iter().map(SharedString::from)))
 }
 
 const NO_LYRICS: &str = "Nobody added the lyrics of this song to LRCLIB yet.";
@@ -1028,9 +1093,9 @@ fn set_lyrics(j: &MainWindow, status: &str, lyrics: Option<&Lyrics>) {
     j.set_lyrics_line(-1);
     j.set_lyrics_words(ModelRc::default());
     j.set_lyrics_timed(lyrics.is_some_and(|l| !l.times.is_empty()));
-    let model = |lines: Option<&Vec<String>>| ModelRc::new(VecModel::from_iter(lines.into_iter().flatten().map(SharedString::from)));
-    j.set_romans(model(lyrics.map(|l| &l.romans)));
-    j.set_lyrics(model(lyrics.map(|l| &l.lines)));
+    j.set_translations(ModelRc::default());
+    j.set_romans(lines_model(lyrics.map_or(&[], |l| &l.romans)));
+    j.set_lyrics(lines_model(lyrics.map_or(&[], |l| &l.lines)));
 }
 
 /// Runs the shortcut of this key. False lets the key go on to the screen.
