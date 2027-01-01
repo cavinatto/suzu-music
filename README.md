@@ -2,21 +2,15 @@
 
 <div align="center">
 
-<img src="images/banner.png" width="100%" alt="Suzu Music, a light, quiet player for your Spotify playlists, with two of its screens under the moon and a red spider lily">
-
-<br><br>
+<p><img src="images/banner.png" width="100%" alt="Suzu Music, a light, quiet player for your Spotify playlists, with two of its screens under the moon and a red spider lily"></p>
 
 <a href="https://github.com/cavinatto/suzu-music/releases/latest"><img src="images/download.png" width="230" alt="Download for Windows 11"></a>
 
 Did Windows warn you? **[Here is why](#install)** · **[Website](https://cavinatto.github.io/suzu-music/)**
 
-<br>
-
 <img src="images/hero.png" width="100%" alt="NewJeans' artist page in Suzu Music, with Ditto in the player and its lyrics beside it, in Korean and in Latin letters">
 
-<img src="images/captions.png" width="100%" alt="Lyrics that light up word by word; a flower a month, opened by your music; and light on purpose, one 24 MB file with no browser inside">
-
-<br>
+<p><img src="images/captions.png" width="100%" alt="Lyrics that light up word by word; a flower a month, opened by your music; and light on purpose, one 24 MB file with no browser inside"></p>
 
 **[Why Suzu](#why-suzu)** · **[Install](#install)** · **[Light](#light-on-purpose)** · **[Privacy](#privacy)** · **[Help](#help)** · **[Under the hood](#under-the-hood)**
 
@@ -88,8 +82,6 @@ keyboard. The equalizer is the one inside Soloist, Spotify's own player.
 
 </details>
 
-<br>
-
 <img src="images/lyrics.png" width="100%" alt="The lyrics of Ditto in full screen, lit up word by word, in Korean and in Latin letters">
 
 <img src="images/shots.png" width="100%" alt="An album page, in the colour of its cover, and the garden, with the flower of November in front of the moon">
@@ -149,7 +141,7 @@ No server of its own, no ads, no tracking.
 
 ## Help
 
-- **"Spotify's limit was reached."** Spotify limits how much each developer account can ask. Music keeps playing meanwhile. Wait the time shown.
+- **"Spotify's limit was reached."** Spotify limits how much each developer account can ask. Wait the time shown.
   Music and stored playlists keep working.
 - **Suzu Music is not in the list of devices.** Allow Soloist if Windows asks about the network, and use the same
   network on both.
@@ -240,13 +232,9 @@ Lyrics come from [Better Lyrics](https://betterlyrics.org) and [LRCLIB](https://
 letters are [Figtree](https://github.com/erikdkennedy/figtree). The covers, photos and lyrics in the pictures belong to
 their owners.
 
-<br>
-
 <div align="center">
 
-<img src="images/quote.png" width="100%" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo">
-
-<br><br>
+<p><img src="images/quote.png" width="100%" alt="秘すれば花なり. What is kept hidden is the flower. Zeami Motokiyo"></p>
 
 <a href="https://slint.dev"><img src="images/made-with-slint.png" alt="Made with Slint" width="70"></a>
 
