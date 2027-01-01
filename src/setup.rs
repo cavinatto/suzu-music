@@ -17,6 +17,7 @@ use crate::{api, storage};
 /// Listed on Spotify's official download page. Soloist must not be handed out by anyone else.
 const DOWNLOAD: &str = "https://soloist-builds.spotifycdn.com/soloist_release_windows_x86_64.zip";
 pub const KEY_PAGE: &str = "https://developer.spotify.com/dashboard/soloist";
+pub const FORM_PAGE: &str = "https://developer.spotify.com/dashboard/create";
 
 const PROGRAM: &str = if cfg!(windows) { "soloist.exe" } else { "soloist" };
 /// Checked and waiting for Soloist to be closed, because Windows locks a program that is open.
@@ -40,10 +41,17 @@ pub fn find_soloist() -> Option<PathBuf> {
         .map(|p| p.join(PROGRAM)).find(|p| p.is_file())
 }
 
+/// Whether this app already downloaded Soloist.
+pub fn installed() -> bool {
+    [PROGRAM, FRESH].iter().any(|name| folder().join(name).is_file())
+}
+
 /// Soloist without the black console window.
 pub fn command(program: &Path) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Soloist keeps its data and its key in here.
+    command.env("LOCALAPPDATA", crate::storage::local_data());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -153,12 +161,14 @@ pub fn save_key(key: &str) -> Result<(), String> {
     if output.status.success() && matches!(sent, Some(Ok(()))) {
         return Ok(());
     }
+    if String::from_utf8_lossy(&output.stderr).contains("cannot lock") {
+        return Err("Another Soloist is open on this computer. Close it and copy the key again.".into());
+    }
     // Soloist's own words stay out of the screen, in case they repeat the key.
     Err("Soloist did not accept this key. Copy it again from Spotify's page.".into())
 }
 
-/// Same shape Soloist asks for: one line without spaces. Links and Client IDs of other apps slip
-/// through sometimes, so the person confirms before saving.
+/// Same shape Soloist asks for: one line without spaces.
 pub fn looks_like_key(text: &str) -> bool {
     (16..=4096).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic())
         && !text.contains("://") && !text.starts_with("spotify:")

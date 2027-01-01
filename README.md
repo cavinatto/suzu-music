@@ -100,20 +100,20 @@ keyboard. The equalizer is the one inside Soloist, Spotify's own player.
 
 1. Download `suzu-music-setup.exe` from the
    [latest release](https://github.com/cavinatto/suzu-music/releases/latest) and open it. It needs no administrator.
-2. The first time, the app guides you through four short steps to connect your account.
+2. The installer also downloads Soloist, Spotify's own player, straight from Spotify. Then three short steps connect
+   your account. The app opens each page and notices what you copy.
 
 <details>
-<summary><b>The four steps</b></summary>
+<summary><b>The three steps</b></summary>
 <br>
 
-1. **Soloist** is downloaded straight from Spotify.
-2. **Soloist key.** Create it on [Spotify's page](https://developer.spotify.com/dashboard/soloist) and copy it. It
-   is like a password, so never share it.
+1. **Key.** On [Spotify's page](https://developer.spotify.com/dashboard/soloist), press **Generate API Key** and then
+   **Copy**. It is like a password, so never share it.
+2. **Client ID.** [Create an app](https://developer.spotify.com/dashboard/create) with any name and description. Under
+   Redirect URI, paste `http://127.0.0.1:8989/login` and press **Add**. Read the terms, tick the box if you agree and
+   press **Save**. Then copy the Client ID and say yes when Spotify asks. The Client Secret is not used.
 3. **Pairing.** In the Spotify app, on the same network, play any song, open the list of devices and pick
    **Suzu Music**.
-4. **Client ID.** Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) with **Web API**
-   ticked and `http://127.0.0.1:8989/login` under Redirect URIs, and copy its Client ID. The Client Secret is not
-   used.
 
 </details>
 

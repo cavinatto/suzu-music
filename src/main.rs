@@ -457,7 +457,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    window.on_open_new_version(|| { let _ = webbrowser::open(update::PAGE); });
+    let weak = window.as_weak();
+    window.on_open_new_version(move || {
+        let Some(j) = weak.upgrade() else { return };
+        match UPDATE.take() {
+            Some(file) if j.get_can_update() => update_app(&j, file),
+            _ => { let _ = webbrowser::open(update::PAGE); }
+        }
+    });
     if !simulated && settings.check_updates {
         look_for_update(&window, false);
     }
@@ -494,7 +501,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Where Windows keeps the login.
 fn vault(simulated: bool) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(if simulated { "Suzu Music simulated" } else { "Suzu Music" }, "Spotify login")
+    keyring::Entry::new(own_name(simulated), "Spotify login")
+}
+
+/// The name of this app in Windows. Trying the first run again must not touch the real login or startup.
+fn own_name(simulated: bool) -> &'static str {
+    if simulated {
+        "Suzu Music simulated"
+    } else if std::env::var_os("SUZU_MUSIC_TEST").is_some() {
+        "Suzu Music test"
+    } else {
+        STARTUP_NAME
+    }
 }
 
 fn show_window(j: &MainWindow) {
@@ -585,7 +603,7 @@ fn wire_settings(
     window: &MainWindow, tray: ShowTray, settings: Settings, file: std::path::PathBuf,
     requests: Rc<std::sync::mpsc::Sender<Request>>, simulated: bool,
 ) {
-    let startup_name = if simulated { "Suzu Music simulated" } else { STARTUP_NAME };
+    let startup_name = own_name(simulated);
     let app = std::env::current_exe().unwrap_or_default();
     let starts = startup::read(startup_name);
     if starts > 0 {
@@ -669,10 +687,11 @@ fn wire_setup(
                 shown = part;
                 let _ = weak.upgrade_in_event_loop(move |j| j.set_download_part(part));
             });
-            finish_setup(&weak, &r, result, "Starting Soloist.");
+            let _ = r.send(Request::Restart(Box::new(move || show_result(&weak, result, "Starting Soloist."))));
         });
     });
     window.on_open_key_page(|| { let _ = webbrowser::open(setup::KEY_PAGE); });
+    window.on_open_form_page(|| { let _ = webbrowser::open(setup::FORM_PAGE); });
     window.on_open_spotify(|| {
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer.exe").arg("spotify:").spawn();
@@ -681,33 +700,43 @@ fn wire_setup(
     window.on_save_key(move |key| {
         let Some(j) = weak.upgrade() else { return };
         j.set_setup_error(SharedString::default());
-        j.set_setup_busy("Saving the key.".into());
+        j.set_setup_busy("Saving the key".into());
         let (weak, r) = (weak.clone(), (*requests).clone());
-        std::thread::spawn(move || {
+        let _ = r.send(Request::Restart(Box::new(move || {
             let result = if simulated { Ok(()) } else { setup::save_key(&key) };
             if result.is_ok() {
-                let _ = weak.upgrade_in_event_loop(|j| {
-                    j.set_copied_key(SharedString::default());
-                    j.set_changing_key(false);
-                });
+                let _ = weak.upgrade_in_event_loop(|j| j.set_changing_key(false));
             }
-            finish_setup(&weak, &r, result, "Key saved. Starting Soloist.");
-        });
+            show_result(&weak, result, KEY_SAVED);
+        })));
     });
     let weak = window.as_weak();
-    window.on_copied(move |text| {
+    // The step and Windows' count of copies the last time, so each copy is used once, even of the same key.
+    let last = Cell::new((0, 0));
+    window.on_copied(move |text, sure| {
         let Some(j) = weak.upgrade() else { return };
-        let text = text.trim();
-        if j.get_setup_step() == 2 {
-            if setup::looks_like_key(text) {
-                let end = &text[text.len() - 3..];
-                j.set_copied_hint(format!("Found what you copied: {} characters, ending in {end}.", text.len()).into());
-                j.set_copied_key(text.into());
-                j.set_setup_error(SharedString::default());
+        let (text, step) = (text.trim(), j.get_setup_step());
+        #[cfg(windows)]
+        let now = (step, unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() });
+        #[cfg(not(windows))]
+        let now = (step, 0);
+        let before = last.replace(now);
+        // What was there when the step began may be anything, even a password.
+        if !sure && (before == now || before.0 != step) {
+            return;
+        }
+        if step == 2 && setup::looks_like_key(text) {
+            show_window(&j);
+            j.invoke_save_key(text.into());
+        } else if step == 3 && setup::looks_like_client_id(text) {
+            // The one before may have been the wrong one.
+            if j.get_waiting_login() {
+                j.invoke_cancel();
             }
-        } else if setup::looks_like_client_id(text) && j.get_copied_id() != text {
-            j.set_copied_id(text.into());
-            j.set_toast("Client ID filled in".into());
+            j.set_setup_error(SharedString::default());
+            j.invoke_log_in(text.into());
+        } else if sure {
+            j.set_setup_error(if step == 2 { "What is copied does not look like a key. Copy it again on Spotify's page." } else { "What is copied does not look like a Client ID. Copy it again on Spotify's page." }.into());
         }
     });
     if !simulated {
@@ -715,9 +744,7 @@ fn wire_setup(
     }
 }
 
-fn finish_setup(
-    weak: &slint::Weak<MainWindow>, requests: &std::sync::mpsc::Sender<Request>, result: Result<(), String>, next: &'static str,
-) {
+fn show_result(weak: &slint::Weak<MainWindow>, result: Result<(), String>, next: &'static str) {
     let _ = weak.upgrade_in_event_loop(move |j| match result {
         Ok(()) => j.set_setup_busy(next.into()),
         Err(e) => {
@@ -725,43 +752,64 @@ fn finish_setup(
             j.set_setup_error(e.into());
         }
     });
-    let _ = requests.send(Request::Restart);
 }
 
 /// Where the first run is. `active` stays while Soloist has not said anything yet.
-fn setup_step(p: &Panel, done: bool, changing_key: bool, active: i32) -> i32 {
+fn setup_step(p: &Panel, done: bool, library: bool, asked: Asked, active: i32) -> i32 {
     match p.missing {
-        _ if changing_key => 2,
+        _ if asked == Asked::Key => 2,
         Missing::Soloist => 1,
         Missing::Key => 2,
+        _ if asked == Asked::Library && !library => 3,
         // From here on the app may be in use, and a notice is enough.
         _ if done => 0,
         Missing::KeyRefused => 2,
-        Missing::Pairing => 3,
-        Missing::Nothing if p.state.logged_in => 0,
-        Missing::Nothing => active,
+        Missing::Nothing if !p.state.logged_in => if active == 3 && library { 4 } else { active },
+        _ if !library => 3,
+        Missing::Pairing => 4,
+        Missing::Nothing => 0,
     }
 }
 
+/// A step the person went back to.
+#[derive(Clone, Copy, PartialEq)]
+enum Asked { Nothing, Key, Library }
+
 fn show_setup(j: &MainWindow, p: &Panel) {
-    let active = j.get_setup_step();
-    let step = if j.get_setup_later() { 0 } else { setup_step(p, j.get_setup_done(), j.get_changing_key(), active) };
+    let (active, library) = (j.get_setup_step(), j.get_logged_in());
+    if library {
+        j.set_connecting(false);
+    }
+    let asked = if j.get_changing_key() { Asked::Key } else if j.get_connecting() { Asked::Library } else { Asked::Nothing };
+    let step = if j.get_setup_later() && asked == Asked::Nothing { 0 } else { setup_step(p, j.get_setup_done(), library, asked, active) };
+    let refused = p.missing == Missing::KeyRefused && step == 2;
     if step != active {
         j.set_setup_step(step);
         j.set_setup_busy(SharedString::default());
         j.set_download_part(0.0);
-        j.set_setup_error(if p.missing == Missing::KeyRefused && step == 2 {
-            "Spotify refused the last key. Create it with your Premium account. A Client ID or Client Secret won't work here.".into()
-        } else {
-            SharedString::default()
-        });
-        j.set_setup_seen(j.get_setup_seen() || step > 0);
+        j.set_setup_error(SharedString::default());
+        if (step == 2 || step == 3) && !refused && !j.get_simulated() {
+            // Long enough to read what to do there.
+            let weak = j.as_weak();
+            Timer::single_shot(Duration::from_secs(3), move || if let Some(j) = weak.upgrade() && j.get_setup_step() == step {
+                if step == 2 { j.invoke_open_key_page() } else { j.invoke_open_form_page() }
+            });
+        }
+        if step == 4 {
+            show_window(j);
+        }
     }
-    if p.connected && p.state.logged_in && !j.get_setup_done() {
+    if refused && (step != active || j.get_setup_busy() == KEY_SAVED) {
+        j.set_setup_busy(SharedString::default());
+        j.set_setup_error("Spotify refused the last key. Create it with your Premium account. A Client ID or Client Secret won't work here.".into());
+    }
+    if p.connected && p.state.logged_in && (library || j.get_setup_later()) && !j.get_setup_done() {
         j.set_setup_done(true);
         j.invoke_settings_changed();
     }
 }
+
+const KEY_SAVED: &str = "Key saved. Starting Soloist";
 
 /// Asks GitHub without holding the window. With `answer`, also says when there is nothing new.
 fn look_for_update(window: &MainWindow, answer: bool) {
@@ -769,10 +817,36 @@ fn look_for_update(window: &MainWindow, answer: bool) {
     std::thread::spawn(move || {
         let newer = update::newer();
         let _ = weak.upgrade_in_event_loop(move |j| match newer {
-            Some(version) => j.set_new_version(version.into()),
+            // Halfway through the download, nothing changes.
+            Some(_) if j.get_update_part() >= 0.0 => {}
+            Some(release) => {
+                j.set_can_update(release.file.is_some() && installer::installed());
+                j.set_new_version(release.version.into());
+                UPDATE.set(release.file);
+            }
             None if answer => j.set_toast("No newer version found".into()),
             None => {}
         });
+    });
+}
+
+/// Downloads the new version and opens its installer, which closes this app and opens the new one.
+fn update_app(j: &MainWindow, file: update::File) {
+    let (weak, folder) = (j.as_weak(), std::path::Path::new(j.get_data_folder().as_str()).join(update::FOLDER));
+    j.set_update_part(0.0);
+    std::thread::spawn(move || {
+        let mut shown = 0.0;
+        let result = update::download(&file, &folder, |part| if part - shown >= 0.01 {
+            shown = part;
+            let _ = weak.upgrade_in_event_loop(move |j| j.set_update_part(part));
+        }).and_then(|setup| installer::update_with(&setup));
+        if let Err(e) = result {
+            let _ = weak.upgrade_in_event_loop(move |j| {
+                UPDATE.set(Some(file));
+                j.set_update_part(-1.0);
+                j.set_toast(e.into());
+            });
+        }
     });
 }
 
@@ -788,6 +862,8 @@ fn show_sizes(j: &MainWindow, b: &Library) {
 
 /// Leftovers of the first versions, which had Portuguese names and are not read any more.
 fn clean_old_versions(folder: &std::path::Path) {
+    // The installer that brought this version. If it is still open, it goes next time.
+    let _ = std::fs::remove_dir_all(folder.join(update::FOLDER));
     for old in ["listas.json", "medicao.csv"] {
         let _ = std::fs::remove_file(folder.join(old));
     }
@@ -928,6 +1004,8 @@ fn web_link(uri: &str) -> String {
 thread_local! {
     static LIKED: RefCell<Arc<HashSet<String>>> = RefCell::default();
     static LYRICS: RefCell<LyricsOnScreen> = RefCell::default();
+    /// The installer of the new version.
+    static UPDATE: RefCell<Option<update::File>> = RefCell::default();
     /// The home page on screen.
     static SHELVES: RefCell<Arc<Vec<shelves::Shelf>>> = RefCell::default();
 }
@@ -1292,8 +1370,6 @@ fn wire_window(window: &MainWindow, tray: ShowTray, remember: Rc<dyn Fn()>) {
             }
             WindowEvent::RedrawRequested => drawn.set(Instant::now()),
             WindowEvent::ModifiersChanged(m) => modifiers.set(m.state()),
-            // Back from the browser, maybe with the key or the Client ID.
-            WindowEvent::Focused(true) if j.get_wants_clipboard() => j.invoke_read_clipboard(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if press_key(&j, &event.logical_key, modifiers.get(), event.repeat) {
                     return EventResult::PreventDefault;
@@ -1677,17 +1753,22 @@ mod tests {
             p.state.logged_in = logged_in;
             p
         };
-        let step = |missing, active| setup_step(&panel(missing, false), false, false, active);
-        assert_eq!(step(Missing::Nothing, 0), 0);
-        assert_eq!(step(Missing::Soloist, 0), 1);
+        let step = |missing, library, active| setup_step(&panel(missing, false), false, library, Asked::Nothing, active);
+        assert_eq!(step(Missing::Nothing, false, 0), 0);
+        assert_eq!(step(Missing::Soloist, false, 0), 1);
         // While Soloist starts, the screen stays where it was.
-        assert_eq!(step(Missing::Nothing, 1), 1);
-        assert_eq!((step(Missing::Key, 1), step(Missing::Pairing, 2), step(Missing::KeyRefused, 3)), (2, 3, 2));
-        assert_eq!(setup_step(&panel(Missing::Nothing, true), false, false, 3), 0);
+        assert_eq!((step(Missing::Nothing, false, 1), step(Missing::Nothing, false, 2)), (1, 2));
+        assert_eq!((step(Missing::Key, false, 1), step(Missing::Pairing, false, 2), step(Missing::Pairing, true, 3), step(Missing::KeyRefused, true, 4)), (2, 3, 4, 2));
+        // The library came first, and Soloist is still on its way.
+        assert_eq!(step(Missing::Nothing, true, 3), 4);
+        // Paired before the library.
+        let paired = |library| setup_step(&panel(Missing::Nothing, true), false, library, Asked::Nothing, 4);
+        assert_eq!((paired(false), paired(true)), (3, 0));
         // Whoever already uses the app only stops when nothing can play.
-        let later = |missing| setup_step(&panel(missing, false), true, false, 0);
+        let later = |missing| setup_step(&panel(missing, false), true, false, Asked::Nothing, 0);
         assert_eq!((later(Missing::Pairing), later(Missing::KeyRefused), later(Missing::Key), later(Missing::Soloist)), (0, 0, 2, 1));
-        assert_eq!(setup_step(&panel(Missing::Nothing, true), true, true, 0), 2);
+        let asked = |asked, library| setup_step(&panel(Missing::Nothing, true), true, library, asked, 0);
+        assert_eq!((asked(Asked::Key, true), asked(Asked::Library, false), asked(Asked::Library, true)), (2, 3, 0));
     }
 
     #[test]

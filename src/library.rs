@@ -1495,7 +1495,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 return;
             }
             // Only the Soloist on this computer does it.
-            Command::PlayHere(_) | Command::Normalize(_) | Command::Equalizer(_) | Command::Restart => return,
+            Command::PlayHere(_) | Command::Normalize(_) | Command::Equalizer(_) | Command::Restart(_) => return,
             Command::Play(link) => {
                 let Some(uri) = crate::state::link_uri(&link) else { return };
                 self.after_playing(|api| if uri.contains(":track:") { api.play_tracks(&[uri]) } else { api.play_context(&uri, 0) });

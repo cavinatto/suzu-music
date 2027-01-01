@@ -1573,29 +1573,171 @@ component GardenView {
     }
 }
 
-/// One of the first-run screens: where the person is, what to do and the buttons.
+/// What the app waits for, with dots that come and go.
+component Waiting {
+    in property <string> label;
+    property <int> dots: 3;
+    accessible-role: text;
+    accessible-label: label;
+    Timer { interval: 500ms; running: true; triggered => { dots = mod(dots, 3) + 1; } }
+    HorizontalLayout {
+        alignment: center;
+        // As wide as the dots, so the words stay in the middle.
+        Rectangle { width: 20px; }
+        Text { text: label; color: Palette.gold; font-size: 15px; font-weight: 600; }
+        Text { text: dots == 1 ? "." : dots == 2 ? ".." : "..."; width: 20px; color: Palette.gold; font-size: 15px; font-weight: 600; }
+    }
+}
+
+/// A number in a circle. 0 is still to come, 1 is now and 2 is done.
+component Badge {
+    in property <string> label;
+    in property <int> state: 1;
+    in property <bool> on-white: true;
+    width: 28px;
+    height: 28px;
+    Rectangle {
+        border-radius: 14px;
+        background: state == 1 ? Palette.gold : on-white ? #E4E4E6 : Palette.raised;
+        Text {
+            text: state == 2 ? Glyphs.check : label;
+            font-family: state == 2 ? Glyphs.font : "Figtree";
+            color: state == 1 ? black : on-white ? #6A6A6A : Palette.muted;
+            font-size: 13px;
+            font-weight: 800;
+        }
+    }
+}
+
+/// Where the person is in the first run.
+component SetupPath {
+    in property <int> at;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 12px;
+        for name[i] in ["Key", "Library", "Device"]: HorizontalLayout {
+            spacing: 10px;
+            if i > 0: VerticalLayout { alignment: center; Rectangle { width: 40px; height: 2px; background: i <= at ? Palette.gold : Palette.rail; } }
+            Badge { label: i + 1; state: i == at ? 1 : i < at ? 2 : 0; on-white: false; }
+            Text { text: name; color: i == at ? Palette.text : Palette.muted; font-weight: i == at ? 700 : 400; vertical-alignment: center; }
+        }
+    }
+}
+
+component CopyButton {
+    in property <string> name;
+    in property <bool> now;
+    callback clicked;
+    width: 76px;
+    height: 34px;
+    accessible-role: button;
+    accessible-label: "Copy: " + name;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: 17px;
+        background: now ? #111111 : touch.has-hover ? #D4D4D8 : #E4E4E6;
+        border-width: focus-scope.has-focus ? 2px : 0px;
+        border-color: Palette.gold;
+        Text { text: "Copy"; color: now ? white : #111111; font-size: 13px; font-weight: 700; }
+    }
+    focus-scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == Key.Return { clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
+    }
+}
+
+/// One line of Spotify's form. The one to do now stands out.
+component FormLine {
+    in property <string> number;
+    in property <string> name;
+    in property <string> detail;
+    in property <int> state;
+    in property <bool> can-copy;
+    callback copy;
+    height: 56px;
+    Rectangle { border-radius: 10px; background: state == 1 ? #FBEFD3 : transparent; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; Badge { label: number; state: root.state; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: name; color: state == 1 ? #111111 : #6A6A6A; font-size: 15px; font-weight: state == 1 ? 700 : 500; overflow: elide; }
+            if detail != "": Text { text: detail; color: state == 1 ? #333333 : #6A6A6A; font-size: 13px; overflow: elide; }
+        }
+        if can-copy: VerticalLayout {
+            alignment: center;
+            CopyButton { name: root.name; now: state == 1; clicked => { copy(); } }
+        }
+    }
+}
+
+/// A drawing of the page Spotify opens in the browser. A click on it opens the real one.
+component DrawnPage {
+    in property <string> address;
+    callback clicked;
+    Rectangle {
+        background: white;
+        border-radius: 16px;
+        clip: true;
+        TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+        VerticalLayout {
+            Rectangle {
+                height: 36px;
+                background: #E8E8EA;
+                Text { text: address; color: #555555; font-size: 12px; }
+            }
+            VerticalLayout { padding: 14px; @children }
+        }
+    }
+}
+
+/// One of the first-run screens, in the middle: what to do, and how to leave.
 component SetupStep {
-    in property <int> step;
     in property <string> heading;
     in property <string> detail;
     in property <string> error;
+    in property <string> leave-label;
+    callback leave;
     VerticalLayout {
-        spacing: 16px;
-        HorizontalLayout {
-            alignment: start;
-            spacing: 6px;
-            for i in 4: Rectangle {
-                width: 34px;
-                height: 4px;
-                border-radius: 2px;
-                background: i < step ? Palette.red : Palette.rail;
-            }
+        spacing: 20px;
+        VerticalLayout {
+            spacing: 10px;
+            Text { text: heading; color: Palette.text; font-size: 38px; font-weight: 800; wrap: word-wrap; horizontal-alignment: center; accessible-role: text; }
+            if detail != "": Text { text: detail; color: Palette.muted; font-size: 17px; wrap: word-wrap; horizontal-alignment: center; }
         }
-        SmallText { text: "Step " + step + " of 4"; }
-        Text { text: heading; color: Palette.text; font-size: 38px; font-weight: 800; wrap: word-wrap; accessible-role: text; }
-        if detail != "": Text { text: detail; color: Palette.muted; font-size: 15px; wrap: word-wrap; }
         @children
-        if error != "": Text { text: error; color: Palette.gold; wrap: word-wrap; accessible-role: text; }
+        if error != "": Rectangle {
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.gold;
+            VerticalLayout { padding: 12px; Text { text: error; color: Palette.text; wrap: word-wrap; horizontal-alignment: center; accessible-role: text; } }
+        }
+        HorizontalLayout { alignment: center; LinkText { height: 32px; label: leave-label; usable: true; clicked => { leave(); } } }
+    }
+}
+
+/// One thing to do in the Spotify app, with a drawing of it.
+component DeviceCard {
+    in property <string> number;
+    in property <string> name;
+    height: 232px;
+    Rectangle {
+        border-radius: 16px;
+        background: Palette.panel;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            HorizontalLayout { alignment: center; Badge { label: number; } }
+            Text { text: name; color: Palette.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+            Rectangle { vertical-stretch: 1; @children }
+        }
     }
 }
 
@@ -1617,7 +1759,10 @@ export component InstallWindow inherits Window {
     callback install;
     callback uninstall;
     callback open-app;
+    callback open-terms;
     callback leave;
+    /// The first install also brings Soloist.
+    in property <bool> with-soloist;
 
     title: "Suzu Music";
     icon: @image-url("../assets/icon-small.svg");
@@ -1665,7 +1810,7 @@ export component InstallWindow inherits Window {
         if stage == 1: Text { text: updating ? "Updating" : "Installing"; color: Palette.text; font-size: 34px; font-weight: 700; }
         if stage == 2: Text { text: updating ? "Up to date" : "All set"; color: Palette.text; font-size: 34px; font-weight: 700; }
         if stage == 2: Text {
-            text: updating ? "Suzu Music " + version + " is ready." : "When it opens, four short steps connect it to your Spotify Premium.";
+            text: updating ? "Suzu Music " + version + " is ready." : "When it opens, three short steps connect it to your Spotify Premium.";
             color: Palette.muted;
             font-size: 15px;
             wrap: word-wrap;
@@ -1697,6 +1842,7 @@ export component InstallWindow inherits Window {
                 Setting { label: "Open with Windows"; Switch { tip: "Open with Windows"; on: open-with-windows; clicked => { open-with-windows = !open-with-windows; } } }
             }
         }
+        if stage == 0 && with-soloist: SmallText { text: "You need Spotify Premium. Soloist, Spotify's own player, is downloaded straight from Spotify. Using it means accepting Spotify's terms."; wrap: word-wrap; }
         if stage == 1: Rectangle {
             height: 6px;
             border-radius: 3px;
@@ -1706,7 +1852,7 @@ export component InstallWindow inherits Window {
         if stage == 1: VerticalLayout {
             padding-top: 6px;
             spacing: 12px;
-            for name[i] in ["Copying the app", "Creating the shortcuts", "Adding it to Windows"]: HorizontalLayout {
+            for name[i] in with-soloist ? ["Copying the app", "Creating the shortcuts", "Adding it to Windows", "Downloading Soloist, Spotify's own player"] : ["Copying the app", "Creating the shortcuts", "Adding it to Windows"]: HorizontalLayout {
                 spacing: 12px;
                 SmallText { text: i < step ? Glyphs.check : ""; font-family: Glyphs.font; width: 16px; color: Palette.gold; vertical-alignment: center; }
                 Text { text: name; color: i <= step ? Palette.text : Palette.muted; opacity: i <= step ? 1 : 0.6; }
@@ -1733,6 +1879,7 @@ export component InstallWindow inherits Window {
             spacing: 10px;
             if stage == 0: TextButton { label: error != "" ? "Try again" : updating ? "Update" : "Install"; primary: true; clicked => { install(); } }
             if stage == 0: TextButton { label: "Cancel"; clicked => { leave(); } }
+            if stage == 0 && with-soloist: LinkText { label: "About Soloist and its terms"; usable: true; clicked => { open-terms(); } }
             if stage == 2: TextButton { label: "Open Suzu Music"; primary: true; clicked => { open-app(); } }
             if stage == 3: TextButton { label: error != "" ? "Try again" : "Remove"; primary: true; clicked => { uninstall(); } }
             if stage == 3: TextButton { label: "Keep it"; clicked => { leave(); } }
@@ -1963,33 +2110,44 @@ export component MainWindow inherits Window {
     in-out property <string> toast;
     changed toast => { if toast != "" { toast-timer.running = true; toast-timer.restart(); } }
 
-    // First run. 0 is nothing to do, 1 downloads Soloist, 2 saves the key and 3 waits for Spotify.
+    // First run. 0 is nothing to do, 1 downloads Soloist, 2 saves the key, 3 connects the library and 4 waits for Spotify.
     in property <int> setup-step;
     /// The first run got to the end once, so a problem later does not cover the window.
     in-out property <bool> setup-done;
     in-out property <bool> setup-later;
-    in-out property <bool> setup-seen;
     in-out property <bool> changing-key;
+    /// Asked for the library's screen after the first run.
+    in-out property <bool> connecting;
     in-out property <string> setup-error;
     in-out property <string> setup-busy;
     in-out property <float> download-part;
-    in-out property <string> copied-key;
-    in-out property <string> copied-hint;
-    in-out property <string> copied-id;
+    property <bool> on-phone: true;
     /// Only then the app looks at what was copied.
-    out property <bool> wants-clipboard: setup-step == 2 || (setup-step == 0 && !logged-in && !waiting-login && tab != -7);
+    property <bool> wants-clipboard: (setup-step == 2 && setup-busy == "") || setup-step == 3;
+    Timer { interval: 1s; running: wants-clipboard; triggered => { read-clipboard(false); } }
+    property <bool> setting-up: setup-step > 0 && tab != -7;
+    /// The line of Spotify's form to copy now.
+    property <int> form-line;
+    changed setup-step => { form-line = 0; }
+    function leave-setup() {
+        if changing-key { changing-key = false; } else { connecting = false; setup-later = true; }
+    }
     callback setup-changed;
     changed changing-key => { setup-changed(); }
+    changed connecting => { setup-changed(); }
+    changed logged-in => { setup-changed(); }
     changed setup-later => { setup-changed(); }
     callback get-soloist;
     callback open-key-page;
+    callback open-form-page;
     callback save-key(string);
     callback open-spotify;
-    callback copied(string);
-    public function read-clipboard() {
+    /// The second value is whether the person says it was copied before the app looked.
+    callback copied(string, bool);
+    function read-clipboard(sure: bool) {
         clipboard.text = "";
         clipboard.paste();
-        copied(clipboard.text);
+        copied(clipboard.text, sure);
         clipboard.text = "";
     }
 
@@ -2024,6 +2182,10 @@ export component MainWindow inherits Window {
 
     in property <string> new-version;
     callback open-new-version;
+    /// The app can download it and install it by itself.
+    in property <bool> can-update;
+    /// From 0 to 1, or negative while nothing is being downloaded.
+    in property <float> update-part: -1;
 
     /// 0 none, 1 a song's, 2 a playlist's.
     property <int> menu-kind;
@@ -2239,8 +2401,8 @@ export component MainWindow inherits Window {
         }
 
         if new-version != "": Notice {
-            label: "Suzu Music " + new-version + " is out.";
-            button-label: "Download";
+            label: update-part < 0 ? "Suzu Music " + new-version + " is out." : "Downloading Suzu Music " + new-version + ": " + round(update-part * 100) + "%. It opens again by itself.";
+            button-label: update-part >= 0 ? "" : can-update ? "Update" : "Download";
             clicked => { open-new-version(); }
         }
 
@@ -2894,35 +3056,13 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 alignment: start;
                 spacing: 12px;
-                if setup-seen: SmallText { text: "Step 4 of 4"; }
                 Text { text: "Log in to Spotify"; color: Palette.text; font-size: 32px; font-weight: 700; }
-                Text { text: "This brings your playlists and likes. Spotify asks each person to use their own Client ID, which is free."; color: Palette.muted; wrap: word-wrap; }
-                HorizontalLayout {
-                    spacing: 12px;
-                    Text { text: "1. Create an app on Spotify's site. Any name will do. Tick Web API."; color: Palette.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-                    TextButton { label: "Open Spotify's site"; clicked => { redirect.select-all(); redirect.copy(); toast = "Address for step 2 copied"; open-page("https://developer.spotify.com/dashboard/create"); } }
-                }
-                HorizontalLayout {
-                    spacing: 12px;
-                    Text { text: "2. Under Redirect URIs, paste this:"; color: Palette.text; vertical-alignment: center; }
-                    redirect := LineEdit { text: redirect-address; read-only: true; horizontal-stretch: 1; }
-                    TextButton { label: "Copy"; clicked => { redirect.select-all(); redirect.copy(); } }
-                }
-                HorizontalLayout {
-                    spacing: 12px;
-                    Text { text: "3. Save, copy the Client ID and come back:"; color: Palette.text; vertical-alignment: center; }
-                    id := LineEdit {
-                        text: copied-id != "" ? copied-id : client-id;
-                        enabled: !waiting-login;
-                        placeholder-text: "Client ID";
-                        horizontal-stretch: 1;
-                        accepted(label) => { log-in(label); }
-                    }
-                }
+                Text { text: "This brings your playlists and likes."; color: Palette.muted; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
-                    if !waiting-login: TextButton { label: "Log in"; primary: true; usable: id.text != ""; clicked => { log-in(id.text); } }
+                    if !waiting-login && client-id != "": TextButton { label: "Log in"; primary: true; clicked => { log-in(client-id); } }
+                    if !waiting-login: TextButton { label: client-id == "" ? "Connect your library" : "Use another Client ID"; primary: client-id == ""; clicked => { connecting = true; } }
                     if waiting-login: Text { text: "Finish logging in in your browser."; color: Palette.gold; vertical-alignment: center; }
                     if waiting-login: TextButton { label: "Cancel"; clicked => { cancel(); } }
                 }
@@ -3126,7 +3266,7 @@ export component MainWindow inherits Window {
         }
     }
 
-    if setup-step > 0 && tab != -7: first-run := Rectangle {
+    if setting-up: first-run := Rectangle {
         y: bar.height;
         width: 100%;
         height: parent.height - self.y;
@@ -3134,64 +3274,181 @@ export component MainWindow inherits Window {
         clip: true;
         // Nothing behind can be clicked.
         TouchArea { }
-        Flower { x: flower.x; y: flower.y - first-run.y; }
-        VerticalLayout {
-            x: 56px;
-            width: min(parent.width - 112px, 560px);
-            alignment: center;
-            spacing: 22px;
-            if setup-step == 1: SetupStep {
-                step: 1;
-                heading: "Let's get the music playing";
-                detail: "The sound comes from Soloist, Spotify's own player. It is downloaded straight from Spotify and stays up to date by itself. You need Spotify Premium, and using it means accepting Spotify's terms.";
-                error: setup-error;
-                if setup-busy == "": HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    TextButton { label: "Download Soloist"; primary: true; clicked => { get-soloist(); } }
-                    TextButton { label: "Spotify's official page"; clicked => { open-page("https://developer.spotify.com/documentation/soloist"); } }
+        // Only a hint of it, so the step is what stands out.
+        Flower { x: flower.x; y: flower.y - first-run.y; opacity: 0.14; }
+        setup-page := Flickable {
+            content-height: max(self.height, setup-column.preferred-height);
+            setup-column := VerticalLayout {
+                width: setup-page.width;
+                height: max(setup-page.height, self.preferred-height);
+                padding-top: 16px;
+                padding-bottom: 24px;
+                spacing: 32px;
+                alignment: center;
+                if setup-step > 1 && !changing-key && !connecting: SetupPath { at: setup-step - 2; }
+                if setup-step == 1: HorizontalLayout {
+                    alignment: center;
+                    SetupStep {
+                        width: min(setup-page.width - 96px, 640px);
+                        heading: "Let's get the music playing";
+                        detail: "The sound comes from Soloist, Spotify's own player. You need Spotify Premium, and using it means accepting Spotify's terms.";
+                        error: setup-error;
+                        leave-label: "Set up later";
+                        leave => { leave-setup(); }
+                        if setup-busy == "": HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            TextButton { label: "Download Soloist"; primary: true; clicked => { get-soloist(); } }
+                            TextButton { label: "Spotify's official page"; clicked => { open-page("https://developer.spotify.com/documentation/soloist"); } }
+                        }
+                        if setup-busy != "": Text { text: setup-busy; color: Palette.gold; horizontal-alignment: center; }
+                        if setup-busy != "": Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Palette.rail;
+                            Rectangle { x: 0; width: parent.width * clamp(download-part, 0, 1); border-radius: 2px; background: Palette.red; }
+                        }
+                    }
                 }
-                if setup-busy != "": Text { text: setup-busy; color: Palette.gold; }
-                if setup-busy != "": Rectangle {
-                    height: 4px;
-                    border-radius: 2px;
-                    background: Palette.rail;
-                    Rectangle { x: 0; width: parent.width * clamp(download-part, 0, 1); border-radius: 2px; background: Palette.red; }
+                if setup-step == 2: HorizontalLayout {
+                    alignment: center;
+                    SetupStep {
+                        width: min(setup-page.width - 96px, 600px);
+                        heading: "Copy your key";
+                        detail: changing-key ? "On Spotify's page, press Copy. For a new key, press Rotate API Key first." : "On Spotify's page, press Generate API Key and then Copy.";
+                        error: setup-error;
+                        leave-label: changing-key ? "Cancel" : "Set up later";
+                        leave => { leave-setup(); }
+                        DrawnPage {
+                            address: "developer.spotify.com/dashboard/soloist";
+                            clicked => { open-key-page(); }
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 18px;
+                                Text { text: "Spotify Soloist API Key"; color: #111111; font-size: 22px; font-weight: 700; }
+                                if !changing-key: HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 170px;
+                                        height: 40px;
+                                        border-radius: 20px;
+                                        background: #4100F5;
+                                        Text { text: "Generate API Key"; color: white; font-weight: 700; }
+                                    }
+                                    VerticalLayout { alignment: center; Badge { label: "1"; } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Rectangle {
+                                        height: 46px;
+                                        horizontal-stretch: 1;
+                                        border-width: 1px;
+                                        border-color: #777777;
+                                        border-radius: 6px;
+                                        Text { x: 14px; text: "• • • • • • • • • •"; color: #111111; }
+                                        Text { x: parent.width - self.width - 14px; text: "Copy"; color: #111111; font-weight: 700; }
+                                    }
+                                    VerticalLayout { alignment: center; Badge { label: changing-key ? "1" : "2"; } }
+                                }
+                            }
+                        }
+                        Waiting { label: setup-busy != "" ? setup-busy : "Waiting for you to copy the key"; }
+                        if setup-busy == "": HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            TextButton { label: "Open Spotify's page"; primary: true; clicked => { open-key-page(); } }
+                            TextButton { label: "I already copied it"; clicked => { read-clipboard(true); } }
+                        }
+                        SmallText { text: "The key is like a password: never share it. Suzu Music looks at what you copy only on this screen, hands the key to Soloist and does not keep it."; wrap: word-wrap; horizontal-alignment: center; }
+                    }
                 }
-            }
-            if setup-step == 2: SetupStep {
-                step: 2;
-                heading: changing-key ? "A new key" : "Your key";
-                detail: "Spotify gives each Premium account a key of its own. Open the page, log in, create the key and copy it. Then come back here.";
-                error: setup-error;
-                if setup-busy == "": HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    TextButton { label: "Open Spotify's page"; primary: copied-key == ""; clicked => { open-key-page(); } }
-                    if copied-key == "": TextButton { label: "I copied it"; clicked => { setup-error = ""; read-clipboard(); if copied-key == "" { setup-error = "What is copied does not look like a key. Copy it again on Spotify's page."; } } }
-                    if copied-key != "": TextButton { label: "Save key"; primary: true; clicked => { save-key(copied-key); } }
+                if setup-step == 3: HorizontalLayout {
+                    alignment: center;
+                    SetupStep {
+                        width: min(setup-page.width - 96px, 640px);
+                        heading: waiting-login ? "Say yes to Spotify" : "Fill in Spotify's form";
+                        detail: waiting-login ? "Spotify is asking in your browser." : form-line < 3 ? "Copy the line in gold and paste it on Spotify's page." : "Now finish on Spotify's page. Suzu Music notices when you copy the Client ID.";
+                        error: waiting-login ? "" : setup-error != "" ? setup-error : library-notice;
+                        leave-label: connecting ? "Cancel" : "Set up later";
+                        leave => { if waiting-login { cancel(); } leave-setup(); }
+                        if !waiting-login: DrawnPage {
+                            address: "developer.spotify.com/dashboard/create";
+                            clicked => { open-form-page(); }
+                            FormLine { number: "1"; name: "App name"; detail: "Suzu Music"; can-copy: true; state: form-line == 0 ? 1 : 2; copy => { copy-text(self.detail); form-line = max(form-line, 1); } }
+                            FormLine { number: "2"; name: "App description"; detail: "Plays my music on this computer"; can-copy: true; state: form-line == 1 ? 1 : form-line > 1 ? 2 : 0; copy => { copy-text(self.detail); form-line = max(form-line, 2); } }
+                            FormLine { number: "–"; name: "Website"; detail: "Leave it empty"; }
+                            FormLine { number: "3"; name: "Redirect URI"; detail: redirect-address; can-copy: true; state: form-line == 2 ? 1 : form-line > 2 ? 2 : 0; copy => { copy-text(self.detail); form-line = 3; } }
+                            FormLine { number: "4"; name: "Press Add, next to the Redirect URI"; state: form-line > 2 ? 1 : 0; }
+                            FormLine { number: "5"; name: "Read the terms, tick the box if you agree, and press Save"; state: form-line > 2 ? 1 : 0; }
+                            FormLine { number: "6"; name: "Copy the Client ID"; detail: "It shows up after Save"; state: form-line > 2 ? 1 : 0; }
+                        }
+                        Waiting { label: waiting-login ? "Waiting for your answer" : "Waiting for you to copy the Client ID"; }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            if !waiting-login: TextButton { label: "Open Spotify's page"; primary: true; clicked => { open-form-page(); } }
+                            if !waiting-login: TextButton { label: "I already copied the Client ID"; clicked => { read-clipboard(true); } }
+                            if waiting-login: TextButton { label: "Cancel the login"; clicked => { cancel(); } }
+                        }
+                    }
                 }
-                if setup-busy != "": Text { text: setup-busy; color: Palette.gold; }
-                if copied-key != "" && setup-busy == "": Text { text: copied-hint; color: Palette.text; wrap: word-wrap; }
-                SmallText { text: "It is like a password: never share it. Suzu Music hands it to Soloist and keeps no copy. On this screen, the app looks at what you copied to find the key."; wrap: word-wrap; }
-            }
-            if setup-step == 3: SetupStep {
-                step: 3;
-                heading: "Pick Suzu Music in Spotify";
-                detail: "Just this once. In the Spotify app, on this computer or on a phone on the same network, play any song, open the list of devices and pick \"Suzu Music\".";
-                error: setup-error;
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 10px;
-                    TextButton { label: "Open Spotify"; primary: true; clicked => { open-spotify(); } }
-                    TextButton { label: "Change key"; clicked => { changing-key = true; } }
+                if setup-step == 4: HorizontalLayout {
+                    alignment: center;
+                    SetupStep {
+                        width: min(setup-page.width - 96px, 880px);
+                        heading: "Now pick Suzu Music";
+                        detail: "Just this once, in the Spotify app.";
+                        error: setup-error;
+                        leave-label: "Set up later";
+                        leave => { leave-setup(); }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            Chip { label: "On your phone"; on: on-phone; tint: Palette.text; clicked => { on-phone = true; } }
+                            Chip { label: "On this computer"; on: !on-phone; tint: Palette.text; clicked => { on-phone = false; } }
+                        }
+                        HorizontalLayout {
+                            spacing: 16px;
+                            DeviceCard {
+                                width: (parent.width - 32px) / 3;
+                                number: "1";
+                                name: "Play any song";
+                                Rectangle { width: 64px; height: 64px; border-radius: 32px; background: white; Text { text: Glyphs.solid-play; font-family: Glyphs.font; color: black; font-size: 24px; } }
+                            }
+                            DeviceCard {
+                                width: (parent.width - 32px) / 3;
+                                number: "2";
+                                name: on-phone ? "Tap this icon" : "Click this icon";
+                                Text { text: Glyphs.devices; font-family: Glyphs.font; color: Palette.text; font-size: 52px; }
+                            }
+                            DeviceCard {
+                                width: (parent.width - 32px) / 3;
+                                number: "3";
+                                name: "Pick Suzu Music";
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    for device[i] in [on-phone ? "This phone" : "This computer", "Suzu Music"]: Rectangle {
+                                        height: 42px;
+                                        border-radius: 8px;
+                                        border-width: i == 1 ? 2px : 0px;
+                                        border-color: Palette.gold;
+                                        Text { text: device; color: i == 1 ? Palette.text : Palette.muted; font-weight: i == 1 ? 700 : 400; }
+                                    }
+                                }
+                            }
+                        }
+                        Waiting { label: "Waiting for Spotify"; }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            if !on-phone: TextButton { label: "Open Spotify"; primary: true; clicked => { open-spotify(); } }
+                            TextButton { label: "Change key"; clicked => { changing-key = true; } }
+                        }
+                        SmallText { text: (on-phone ? "Not in the list? Put the phone on the same Wi-Fi as this computer, and " : "Not in the list? Wait a moment, and ") + "choose Allow if Windows asks about Soloist."; wrap: word-wrap; horizontal-alignment: center; }
+                    }
                 }
-                Text { text: "Waiting for Spotify."; color: Palette.gold; }
-                SmallText { text: "If Windows asks whether Soloist can use the network, allow it. Without that, Spotify cannot find this computer."; wrap: word-wrap; }
-            }
-            HorizontalLayout {
-                alignment: start;
-                LinkText { label: changing-key ? "Cancel" : "Set up later"; usable: true; clicked => { if changing-key { changing-key = false; } else { setup-later = true; } } }
             }
         }
     }
@@ -3211,14 +3468,16 @@ export component MainWindow inherits Window {
             Image { source: @image-url("../assets/bell.svg"); width: 24px; }
             if simulated: Text { text: "Simulated"; color: Palette.gold; font-weight: 600; vertical-alignment: center; }
             Rectangle { width: 4px; }
-            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.sidebar; tip: sidebar-shown ? "Hide sidebar" : "Show sidebar"; clicked => { flip-sidebar(); } } }
-            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-back; tip: "Back"; usable: can-go-back; clicked => { go-back(); } } }
-            VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-forward; tip: "Forward"; usable: can-go-forward; clicked => { go-forward(); } } }
+            if !setting-up: VerticalLayout { alignment: center; BarButton { glyph: Glyphs.sidebar; tip: sidebar-shown ? "Hide sidebar" : "Show sidebar"; clicked => { flip-sidebar(); } } }
+            if !setting-up: VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-back; tip: "Back"; usable: can-go-back; clicked => { go-back(); } } }
+            if !setting-up: VerticalLayout { alignment: center; BarButton { glyph: Glyphs.go-forward; tip: "Forward"; usable: can-go-forward; clicked => { go-forward(); } } }
         }
         HorizontalLayout {
             x: (parent.width - self.width) / 2;
             y: 7px;
             width: min(560px, root.width - 540px);
+            // The first run covers everything else.
+            visible: !setting-up;
             height: 42px;
             spacing: 8px;
             BarButton { width: 42px; height: 42px; back: Palette.raised; glyph: Glyphs.house; tip: "Home"; text-size: 18px; lit-tint: Palette.text; active: tab == -2; clicked => { go(-2, ""); } }

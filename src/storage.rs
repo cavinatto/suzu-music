@@ -54,8 +54,9 @@ pub fn read_settings(file: &Path) -> Settings {
 }
 
 /// Windows data folder for this user.
+/// With SUZU_MUSIC_TEST, the folder it names: to try the first run again without touching the real data.
 pub fn local_data() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from)
+    std::env::var_os("SUZU_MUSIC_TEST").or_else(|| std::env::var_os("LOCALAPPDATA")).map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
 /// Writes to a temporary file and swaps at the end, so half a file is never left behind.

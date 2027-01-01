@@ -38,8 +38,8 @@ pub enum Request {
     Normalize(bool),
     /// Also restarts Soloist, once the person stops moving the bands.
     Equalizer(Gains),
-    /// Soloist or its key just changed.
-    Restart,
+    /// Runs this with Soloist closed, because it locks its key while open, and then opens it again.
+    Restart(Box<dyn FnOnce() + Send>),
 }
 
 /// What still has to be done before anything can play.
@@ -239,8 +239,11 @@ impl<F: Fn(&Panel)> Controller<F> {
                 }
                 // Restarts after connecting, if this Soloist already started without it.
                 Ok(Request::Equalizer(gains)) => self.move_bands(gains),
-                Ok(Request::Restart) => {
+                Ok(Request::Restart(change)) => {
                     self.stop_soloist();
+                    // What it said about the last key no longer counts.
+                    self.change(|p| *p = Panel::default());
+                    change();
                     return false;
                 }
                 Ok(_) => {}
@@ -330,6 +333,12 @@ impl<F: Fn(&Panel)> Controller<F> {
                 Ok(Request::Normalize(on)) => {
                     self.normalize = Some(on);
                     return self.restart();
+                }
+                Ok(Request::Restart(change)) => {
+                    let ending = self.restart();
+                    self.change(|p| *p = Panel::default());
+                    change();
+                    return ending;
                 }
                 Ok(Request::Equalizer(gains)) => self.move_bands(gains),
                 Ok(p) => if self.handle(&mut ws, p).is_err() { return Ending::Dropped },
@@ -494,7 +503,7 @@ impl<F: Fn(&Panel)> Controller<F> {
                 send_command(ws, json!({"command": "get_queue"}))?;
             },
             // `talk` takes care of it, because the connection ends there.
-            Request::Normalize(_) | Request::Equalizer(_) | Request::Restart => {}
+            Request::Normalize(_) | Request::Equalizer(_) | Request::Restart(_) => {}
             Request::Volume(v) => {
                 let v = v.min(100);
                 self.panel.state.volume = v;
@@ -790,6 +799,37 @@ mod tests {
         let first = t.name();
         t.ask(Request::Toggle);
         t.until("switch at the end", |p| p.state.track.as_ref().unwrap().name != first);
+    }
+
+    /// Soloist locks its key while open. Needs the real one, in a SUZU_MUSIC_TEST folder made only for this.
+    #[test]
+    #[ignore = "needs Soloist"]
+    fn saves_the_key_with_soloist_open() {
+        let local = storage::local_data();
+        assert!(local.ends_with("soloist-test"), "set SUZU_MUSIC_TEST");
+        setup::save_key("made-up-key-for-the-test-0").unwrap();
+        let (panel, (requests, rx)) = (Arc::new(Mutex::new(Panel::default())), channel());
+        let shown = panel.clone();
+        let c = Controller::new(local, None, rx, Box::new(|_| {}), move |p: &Panel| *shown.lock().unwrap() = p.clone());
+        let line = std::thread::spawn(move || c.run());
+        let wait_open = || {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !panel.lock().unwrap().connected {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_open();
+        assert!(setup::save_key("made-up-key-for-the-test-1").unwrap_err().contains("Another Soloist"));
+        for _ in 0..3 {
+            wait_open();
+            let (tx, saved) = channel();
+            requests.send(Request::Restart(Box::new(move || tx.send(setup::save_key("made-up-key-for-the-test-2")).unwrap()))).unwrap();
+            assert_eq!(saved.recv_timeout(Duration::from_secs(10)).unwrap(), Ok(()));
+        }
+        wait_open();
+        drop(requests);
+        line.join().unwrap();
     }
 
     #[test]

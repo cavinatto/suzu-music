@@ -11,16 +11,19 @@ use std::{
 
 use slint::ComponentHandle;
 
-use crate::{InstallWindow, STARTUP_NAME, dress_window, instance, startup, storage, vault};
+use crate::{InstallWindow, STARTUP_NAME, dress_window, instance, setup, startup, storage, vault};
 
 const PROGRAM: &str = "suzu-music.exe";
 /// Opens the window that removes the app. With `--quiet`, removes it without a window.
 const UNINSTALL: &str = "--uninstall";
 const QUIET: &str = "--quiet";
+/// Installs without asking, and opens the app in the end.
+const UPDATE: &str = "--update";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
     Install,
+    Update,
     Uninstall { quiet: bool },
 }
 
@@ -36,7 +39,7 @@ fn read_mode(program: &str, args: &[String]) -> Option<Mode> {
         return Some(Mode::Uninstall { quiet: has(QUIET) });
     }
     // A second download is called "suzu-music-setup (1).exe".
-    program.to_lowercase().contains("setup").then_some(Mode::Install)
+    program.to_lowercase().contains("setup").then_some(if has(UPDATE) { Mode::Update } else { Mode::Install })
 }
 
 fn folder() -> PathBuf {
@@ -47,14 +50,27 @@ fn data_folder() -> PathBuf {
     storage::local_data().join("suzu-music")
 }
 
+/// Whether this is the copy the installer put in place, and not one opened from another folder.
+pub fn installed() -> bool {
+    std::env::current_exe().is_ok_and(|own| own == folder().join(PROGRAM))
+}
+
+/// Opens the installer of a new version, which asks this app to close.
+pub fn update_with(setup: &Path) -> Result<(), String> {
+    std::process::Command::new(setup).arg(UPDATE).spawn().map(|_| ()).map_err(|e| format!("Couldn't open the installer: {e}"))
+}
+
 pub fn run(mode: Mode) -> Result<(), Box<dyn std::error::Error>> {
     if mode == (Mode::Uninstall { quiet: true }) {
         return uninstall(false).map_err(Into::into);
     }
     let window = InstallWindow::new()?;
     let updating = folder().join(PROGRAM).is_file();
-    window.set_stage(if mode == Mode::Install { 0 } else { 3 });
+    let removing = matches!(mode, Mode::Uninstall { .. });
+    window.set_stage(if removing { 3 } else { 0 });
     window.set_updating(updating);
+    let with_soloist = !updating && !setup::installed();
+    window.set_with_soloist(with_soloist);
     window.set_version(env!("CARGO_PKG_VERSION").into());
     window.set_folder(folder().display().to_string().into());
     let size = std::env::current_exe().and_then(fs::metadata).map_or(0, |m| m.len());
@@ -71,10 +87,19 @@ pub fn run(mode: Mode) -> Result<(), Box<dyn std::error::Error>> {
         j.set_stage(1);
         let (weak, desktop, with_windows) = (weak.clone(), j.get_desktop_shortcut(), j.get_open_with_windows());
         std::thread::spawn(move || {
-            let result = install(desktop, with_windows, |step, part| {
-                let _ = weak.upgrade_in_event_loop(move |j| { j.set_step(step); j.set_part(part); });
-            });
+            let show = |step, part| { let _ = weak.upgrade_in_event_loop(move |j| { j.set_step(step); j.set_part(part); }); };
+            // The first time, most of the wait is for Soloist.
+            let own = if with_soloist { 0.4 } else { 1.0 };
+            let result = install(desktop, with_windows, |step, part| show(step, part * own));
+            if with_soloist && result.is_ok() {
+                // If it fails, the app offers it again when it opens.
+                let _ = setup::download(|part| show(3, own + part * (1.0 - own)));
+            }
+            let open = result.is_ok() && (mode == Mode::Update || !updating);
             finish(&weak, result, 2, 0);
+            if open {
+                let _ = weak.upgrade_in_event_loop(|j| j.invoke_open_app());
+            }
         });
     });
     let weak = window.as_weak();
@@ -88,6 +113,10 @@ pub fn run(mode: Mode) -> Result<(), Box<dyn std::error::Error>> {
         let _ = std::process::Command::new(folder().join(PROGRAM)).spawn();
         let _ = slint::quit_event_loop();
     });
+    window.on_open_terms(|| { let _ = webbrowser::open("https://developer.spotify.com/documentation/soloist"); });
+    if mode == Mode::Update {
+        window.invoke_install();
+    }
     window.on_leave(|| { let _ = slint::quit_event_loop(); });
     window.run()?;
     Ok(())
@@ -319,6 +348,7 @@ mod tests {
         assert_eq!(read("suzu-music.exe", &["--tray"]), None);
         assert_eq!(read("suzu-music-setup.exe", &[]), Some(Mode::Install));
         assert_eq!(read("Suzu-Music-Setup (1).exe", &[]), Some(Mode::Install));
+        assert_eq!((read("suzu-music-setup.exe", &["--update"]), read("suzu-music.exe", &["--update"])), (Some(Mode::Update), None));
         assert_eq!(read("suzu-music.exe", &["--uninstall"]), Some(Mode::Uninstall { quiet: false }));
         assert_eq!(read("suzu-music.exe", &["--uninstall", "--quiet"]), Some(Mode::Uninstall { quiet: true }));
     }
