@@ -29,6 +29,8 @@ use crate::{
 /// Soloist only knows a playlist's original order, and does not open Liked Songs.
 /// In those cases a list of tracks is sent, with this limit.
 pub const MAX_TRACKS: usize = 500;
+/// Songs handed straight to Soloist while the Web API does not answer. They go one by one.
+const MAX_HERE: usize = 30;
 /// An artist page only comes from Spotify again after this many days, or with F5.
 const ARTIST_DAYS: i64 = 7;
 /// Artists asked about each day, for the new releases.
@@ -38,7 +40,7 @@ const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 5 } else { 1000 })
 /// Parts of a list downloaded at the same time.
 const PARALLEL: usize = 4;
 /// A list or the recently played songs asked less than this ago are taken as they are. F5 always asks.
-const FRESH: Duration = Duration::from_secs(120);
+const FRESH: Duration = Duration::from_secs(600);
 /// Longest time between looks at what another device is doing.
 const REMOTE_PAUSE: f64 = 10_000.0;
 
@@ -749,6 +751,8 @@ pub struct Controller<F: Fn() + Clone + Send + Sync + 'static> {
     pub api: Option<Api>,
     /// Downloads the playlists before the person opens them.
     pub prefetch: bool,
+    /// Asks this computer's Soloist directly. False if it cannot play now.
+    pub player: Box<dyn Fn(soloist::Request) -> bool + Send>,
 }
 
 impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
@@ -804,8 +808,12 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 Request::MoreOfArtist(uri, singles) => self.more_of_artist(&uri, singles),
                 Request::SaveConfig => self.save_config(),
                 Request::Play(position) => self.play(position),
-                Request::PlayTracks(uris) => self.after_playing(|api| api.play_tracks(&uris)),
-                Request::PlayArtist(uri) => self.after_playing(|api| api.play_artist(&uri)),
+                Request::PlayTracks(uris) => self.start(|api| api.play_tracks(&uris), &uris),
+                Request::PlayArtist(uri) => {
+                    let songs: Vec<_> = self.lock_library().artists.get(&uri)
+                        .map(|(_, a)| a.songs.iter().map(|t| t.uri.clone()).collect()).unwrap_or_default();
+                    self.start(|api| api.play_artist(&uri), &songs);
+                }
                 Request::Search(text) => self.search_for(text),
                 Request::SearchMore(kind) => self.search_more(kind),
                 Request::Like(track, like) => {
@@ -845,7 +853,14 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 Request::Played(track) => {
                     let at = chrono::Utc::now().timestamp_millis();
                     if self.api.is_some() {
-                        self.change(|b| b.history.add(track, at));
+                        self.change(|b| {
+                            // Already knows it, without asking Spotify.
+                            b.home[0].retain(|t| t.uri != track.uri);
+                            b.home[0].insert(0, track.clone());
+                            b.home[0].truncate(20);
+                            b.history.add(track, at);
+                            b.set_up_home();
+                        });
                     }
                 }
                 Request::Devices => if let Some(devices) = self.call_api(Api::devices) {
@@ -882,6 +897,27 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
             }),
         }
         None
+    }
+
+    /// For what nobody clicked. The saved lists still work, so Spotify's limit is not worth a notice.
+    fn settle_quietly<T>(&mut self, result: Result<T, ApiError>) -> Option<T> {
+        if matches!(result, Err(ApiError::RateLimit { .. })) { None } else { self.settle(result) }
+    }
+
+    fn call_quietly<T>(&mut self, f: impl FnOnce(&Api) -> Result<T, ApiError>) -> Option<T> {
+        let result = f(self.api.as_ref()?);
+        self.settle_quietly(result)
+    }
+
+    /// Plays through the Web API or, if its limit was reached, `here` straight on this computer.
+    fn start(&mut self, f: impl FnOnce(&Api) -> Result<(), ApiError>, here: &[String]) {
+        let Some(result) = self.api.as_ref().map(f) else { return };
+        let blocked = matches!(result, Err(ApiError::RateLimit { .. } | ApiError::DeviceMissing));
+        let played = blocked && !here.is_empty() && self.lock_library().remote.is_none()
+            && (self.player)(soloist::Request::PlayHere(here.iter().take(MAX_HERE).cloned().collect()));
+        if played || self.settle(result).is_some() {
+            self.change(|b| b.notice.clear());
+        }
     }
 
     fn after_playing(&mut self, f: impl FnOnce(&Api) -> Result<(), ApiError>) {
@@ -1070,21 +1106,29 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
             let playlists = api.account_and_playlists(known.as_ref());
             (playlists, api::join(recent), home.into_iter().map(api::join).collect::<Vec<_>>())
         });
-        let Some((account, playlists)) = self.settle(playlists) else { return };
+        let playlists = if everything { self.settle(playlists) } else { self.settle_quietly(playlists) };
+        let Some((account, playlists)) = playlists else { return };
         self.change(|b| {
             b.stored_lists.retain(|a, _| match a {
                 ListId::Playlist(id) => playlists.iter().chain(&b.visited).any(|p| p.id == *id),
                 _ => true,
             });
+            // The versions just arrived, so the unchanged ones need no other request.
+            for p in &playlists {
+                let list = ListId::Playlist(p.id.clone());
+                if b.stored_lists.get(&list).is_some_and(|l| l.version == p.version) {
+                    b.checked.insert(list, Instant::now());
+                }
+            }
             b.account = account;
             b.playlists = playlists;
         });
-        if let Some(recent) = self.settle(recent) {
+        if let Some(recent) = self.settle_quietly(recent) {
             self.show_recent(recent);
         }
         let mut arrived = 0;
         for (place, tracks) in home.into_iter().enumerate() {
-            if let Some(tracks) = self.settle(tracks) {
+            if let Some(tracks) = self.settle_quietly(tracks) {
                 arrived += 1;
                 self.change(|b| b.home[place + 1] = tracks);
             }
@@ -1107,8 +1151,9 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
     /// If the first page is the one already here, the rest did not change either.
     fn load_albums_and_artists(&mut self) {
         let same = |old: &[Track], page: &Page| old.len() as u64 == page.total && page.rows.iter().zip(old).all(|(r, t)| r.track.uri == t.uri);
+        let empty = { let b = self.lock_library(); (b.albums.is_empty(), b.followed.is_empty()) };
         let old = self.lock_library().albums.clone();
-        let albums = self.call_api(|api| {
+        let albums = self.api.as_ref().map(|api| {
             let mut page = api.saved_albums(0)?;
             let mut albums = vec![];
             while !same(&old, &page) {
@@ -1118,8 +1163,9 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
             }
             Ok(None)
         });
+        let albums = albums.and_then(|a| if empty.0 { self.settle(a) } else { self.settle_quietly(a) });
         let old = self.lock_library().followed.clone();
-        let followed = self.call_api(|api| {
+        let followed = self.api.as_ref().map(|api| {
             let (mut page, mut after) = api.followed_artists("")?;
             let mut artists = vec![];
             while !same(&old, &page) {
@@ -1129,6 +1175,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
             }
             Ok(None)
         });
+        let followed = followed.and_then(|f| if empty.1 { self.settle(f) } else { self.settle_quietly(f) });
         self.change(|b| {
             b.shelf_seen = albums.is_some() && followed.is_some();
             if let Some(albums) = albums.flatten() { b.albums = albums }
@@ -1210,7 +1257,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
             // It may have changed on the phone while the app was open.
             let stored = self.lock_library().stored_lists.get(current).map(|g| g.version.clone());
             if let Some(stored) = stored {
-                let Some(latest) = self.call_api(|api| api.version(id)) else { return };
+                let Some(latest) = self.call_quietly(|api| api.version(id)) else { return };
                 self.lock_library().checked.insert(current.clone(), Instant::now());
                 if latest == stored {
                     return;
@@ -1222,7 +1269,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
         }
         // Liked Songs has no version: compares the total and the newest ones.
         if let Some((total, uris)) = liked {
-            let Some(p) = self.call_api(|api| api.liked(0)) else { return };
+            let Some(p) = self.call_quietly(|api| api.liked(0)) else { return };
             self.lock_library().checked.insert(current.clone(), Instant::now());
             if p.total == total && p.rows.iter().take(uris.len()).map(|l| &l.track.uri).eq(&uris) {
                 return;
@@ -1261,8 +1308,13 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 });
             }
         }
-        if let Some(list) = self.settle(list).flatten() {
-            self.change(|b| b.store(current.clone(), list));
+        let stored = self.lock_library().stored_lists.contains_key(current);
+        let list = if stored { self.settle_quietly(list) } else { self.settle(list) };
+        if let Some(list) = list.flatten() {
+            self.change(|b| {
+                b.store(current.clone(), list);
+                b.checked.insert(current.clone(), Instant::now());
+            });
             if !matches!(current, ListId::Album(_)) {
                 self.save_lists();
             }
@@ -1301,7 +1353,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
     }
 
     fn refresh_recent(&mut self) {
-        if let Some(rows) = self.call_api(Api::recent) {
+        if let Some(rows) = self.call_quietly(Api::recent) {
             self.show_recent(rows);
         }
     }
@@ -1402,7 +1454,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
         if self.lock_library().remote.is_none() {
             return;
         }
-        let Some(state) = self.call_api(Api::remote_state) else { return };
+        let Some(state) = self.call_quietly(Api::remote_state) else { return };
         let here = self.api.clone();
         self.change(|b| match (&mut b.remote, state) {
             (Some(r), Some(state)) => r.state = state,
@@ -1443,7 +1495,7 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 return;
             }
             // Only the Soloist on this computer does it.
-            Command::Normalize(_) | Command::Equalizer(_) | Command::Restart => return,
+            Command::PlayHere(_) | Command::Normalize(_) | Command::Equalizer(_) | Command::Restart => return,
             Command::Play(link) => {
                 let Some(uri) = crate::state::link_uri(&link) else { return };
                 self.after_playing(|api| if uri.contains(":track:") { api.play_tracks(&[uri]) } else { api.play_context(&uri, 0) });
@@ -1494,9 +1546,11 @@ impl<F: Fn() + Clone + Send + Sync + 'static> Controller<F> {
                 .map(|l| l.track.uri.clone()).collect::<Vec<_>>())
         };
         match context {
-            Some(uri) => self.after_playing(|api| api.play_context(&uri, position)),
+            // Soloist takes the whole list, but only from the top.
+            Some(uri) if position == 0 || uris.is_empty() => self.start(|api| api.play_context(&uri, position), std::slice::from_ref(&uri)),
+            Some(uri) => self.start(|api| api.play_context(&uri, position), &uris),
             None if uris.is_empty() => {}
-            None => self.after_playing(|api| api.play_tracks(&uris)),
+            None => self.start(|api| api.play_tracks(&uris), &uris),
         }
     }
 }
@@ -1524,6 +1578,8 @@ mod tests {
         fake: Arc<FakeApi>,
         vault: Arc<Entry>,
         file: PathBuf,
+        /// What was asked straight to Soloist.
+        player: std::sync::mpsc::Receiver<soloist::Request>,
     }
 
     /// Plays the part of the person accepting the login in the browser.
@@ -1554,14 +1610,16 @@ mod tests {
 
         fn with(file: PathBuf, vault: Arc<Entry>, fake: Arc<FakeApi>, browser: fn(&str) -> bool, prefetch: bool) -> Self {
             let (requests, rx) = channel();
+            let (to_player, player) = channel();
             let data = Arc::<Mutex<Library>>::default();
             let controller = Controller {
                 data: data.clone(), notify: || {}, requests: rx, service: Service::simulated(fake.port), browser,
                 vault: vault.clone(), file: file.clone(), lists_file: file.with_extension("lists"),
                 history_file: file.with_extension("history"), api: None, prefetch,
+                player: Box::new(move |r| to_player.send(r).is_ok()),
             };
             thread::spawn(move || controller.run());
-            Self { data, requests, fake, vault, file }
+            Self { data, requests, fake, vault, file, player }
         }
 
         /// Closes and reopens the app, with the same computer and the same Spotify.
@@ -1637,7 +1695,10 @@ mod tests {
         assert_eq!(t.open(ListId::Liked), 120);
         thread::sleep(Duration::from_millis(150));
         assert_eq!(t.fake.received_count("/playlists/p0/items"), 2);
+        // All of it had just arrived, so nobody asked whether it changed.
+        assert_eq!(t.fake.received_count("fields=snapshot_id"), 0);
         // The list changed on the phone: shows the old one and swaps in the new one.
+        t.data.lock().unwrap().checked.clear();
         t.fake.respond(200, "", json!({"snapshot_id": "other"}));
         assert_eq!(t.open(playlist(0)), 128);
         t.until("download again", |b| b.stored_lists[&playlist(0)].version == "other");
@@ -1934,6 +1995,44 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_never_stops_the_music() {
+        let t = Harness::new("limited play", true, |_| false);
+        t.ready();
+        t.open(playlist(0));
+        t.until("download", |b| b.rows.len() == 128 && !b.loading);
+        let played = || match t.player.recv_timeout(Duration::from_secs(5)) {
+            Ok(soloist::Request::PlayHere(uris)) => uris,
+            _ => panic!("nothing was played"),
+        };
+        t.fake.respond(429, "Retry-After: 3600\r\n", json!({}));
+        t.ask(Request::Play(0));
+        assert_eq!(played(), ["spotify:playlist:p0"]);
+        let asked = t.fake.received_count("/me/player/");
+        t.ask(Request::Play(3));
+        let songs: Vec<_> = t.data.lock().unwrap().rows.iter().skip_while(|r| r.position != 3).take(MAX_HERE).map(|r| r.track.uri.clone()).collect();
+        assert_eq!(played(), songs);
+        // While it rests, Spotify is not asked again, and nobody has to know.
+        assert_eq!(t.fake.received_count("/me/player/"), asked);
+        assert!(t.data.lock().unwrap().notice.is_empty());
+    }
+
+    #[test]
+    fn a_limit_on_what_nobody_clicked_is_silent() {
+        let t = Harness::new("quiet", true, |_| false);
+        t.ready();
+        t.open(playlist(0));
+        t.until("download", |b| b.rows.len() == 128 && !b.loading);
+        let asked = t.fake.received_count("fields=snapshot_id");
+        t.data.lock().unwrap().checked.clear();
+        t.fake.respond(429, "Retry-After: 3600\r\n", json!({}));
+        t.open(playlist(0));
+        t.until("ask", |_| t.fake.received_count("fields=snapshot_id") == asked + 1);
+        thread::sleep(Duration::from_millis(100));
+        let b = t.data.lock().unwrap();
+        assert!(b.notice.is_empty() && !b.loading && b.rows.len() == 128);
+    }
+
+    #[test]
     fn search_loads_more_and_plays_artist() {
         let t = Harness::new("search", true, |_| false);
         t.ready();
@@ -2004,19 +2103,18 @@ mod tests {
         // The login, the playlists' two pages and the recent songs.
         assert_eq!(all(&t) - before, 4);
 
-        // Back and forth between Home and a list only asks once.
+        // Back and forth between Home and a list that just arrived asks nothing.
         let versions = || t.fake.received_count("fields=snapshot_id");
         let recent = t.fake.received_count("recently-played");
         t.open(ListId::Playlist("p0".into()));
         t.until("download", |b| b.stored_lists.contains_key(&ListId::Playlist("p0".into())));
         t.open(ListId::Playlist("p0".into()));
-        t.until("check once", |_| versions() == 1);
         for _ in 0..3 {
             t.ask(Request::Home);
             t.open(ListId::Playlist("p0".into()));
         }
         thread::sleep(Duration::from_millis(200));
-        assert_eq!((versions(), t.fake.received_count("recently-played") - recent), (1, 0));
+        assert_eq!((versions(), t.fake.received_count("recently-played") - recent), (0, 0));
 
         // A new day asks for the top songs again, and so does F5.
         t.ask(Request::Reload);

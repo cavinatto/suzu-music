@@ -28,6 +28,8 @@ pub enum Request {
     /// Jumps to a point in the song, in milliseconds.
     Seek(f64),
     Play(String),
+    /// Plays the first one and queues the others, without the Web API.
+    PlayHere(Vec<String>),
     Shuffle(bool),
     /// Moves to the next repeat mode.
     Repeat,
@@ -123,6 +125,8 @@ pub struct Controller<F: Fn(&Panel)> {
     equalizer_moved: Option<Instant>,
     /// Song and position that come back after a restart.
     resume: Option<Resume>,
+    /// When this app started Soloist.
+    started: Option<Instant>,
 }
 
 struct Resume {
@@ -135,6 +139,11 @@ struct Resume {
 
 /// So several bands moved in a row cost one restart.
 const EQUALIZER_WAIT: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 800 });
+
+/// Connecting takes a few seconds and needs nothing from the person. Past this, something is wrong.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
+
+const PICK_ME: &str = "Almost there: open Spotify on your phone or computer, on the same network, and pick \"Suzu Music\" in the device list.";
 
 impl<F: Fn(&Panel)> Controller<F> {
     pub fn new(folder: PathBuf, simulated: Option<u16>, requests: Receiver<Request>, on_play: Box<dyn Fn(Track) + Send>, notify: F) -> Self {
@@ -157,6 +166,7 @@ impl<F: Fn(&Panel)> Controller<F> {
             equalizer_in_use: Gains::default(),
             equalizer_moved: None,
             resume: None,
+            started: None,
         }
     }
 
@@ -166,12 +176,12 @@ impl<F: Fn(&Panel)> Controller<F> {
             let wait = match self.connect() {
                 Ok(ws) => {
                     self.change(|p| { p.connected = true; p.notice.clear() });
-                    let notice = match self.talk(ws) {
-                        Ending::AppClosed => break,
-                        Ending::Dropped => "The connection to Soloist dropped. Trying again.",
-                        Ending::Restart => "Restarting Soloist.",
-                    };
-                    self.change(|p| *p = Panel { notice: notice.into(), ..Panel::default() });
+                    if matches!(self.talk(ws), Ending::AppClosed) {
+                        break;
+                    }
+                    // It comes back by itself. If it does not, `connect` says why.
+                    self.change(|p| *p = Panel::default());
+                    self.started = Some(Instant::now());
                     Duration::from_millis(500)
                 }
                 Err((notice, wait)) => {
@@ -259,7 +269,10 @@ impl<F: Fn(&Panel)> Controller<F> {
         }
         if let Some(p) = &mut self.process {
             match p.try_wait() {
-                Ok(None) => return Err((None, Duration::from_millis(100))),
+                Ok(None) => {
+                    let late = self.panel.notice.is_empty() && self.started.is_some_and(|t| t.elapsed() > PATIENCE);
+                    return Err((late.then(|| "Soloist is taking too long to start. Close Suzu Music and open it again.".into()), Duration::from_millis(100)));
+                }
                 Ok(Some(output)) => {
                     self.process = None;
                     // The last lines of the log may still be on their way.
@@ -284,8 +297,8 @@ impl<F: Fn(&Panel)> Controller<F> {
                 watch_output(p.stdout.take(), &self.key);
                 watch_output(p.stderr.take(), &self.key);
                 self.process = Some(p);
-                let notice = self.panel.notice.is_empty().then(|| "Starting Soloist.".into());
-                Err((notice, Duration::from_millis(100)))
+                self.started = Some(Instant::now());
+                Err((None, Duration::from_millis(100)))
             }
             Err(e) => Err((Some(e), Duration::from_secs(2))),
         }
@@ -314,10 +327,8 @@ impl<F: Fn(&Panel)> Controller<F> {
                 Err(_) => return Ending::Dropped,
             }
             match self.requests.recv_timeout(wait) {
-                Ok(request @ (Request::Normalize(_) | Request::Restart)) => {
-                    if let Request::Normalize(on) = request {
-                        self.normalize = Some(on);
-                    }
+                Ok(Request::Normalize(on)) => {
+                    self.normalize = Some(on);
                     return self.restart();
                 }
                 Ok(Request::Equalizer(gains)) => self.move_bands(gains),
@@ -345,6 +356,9 @@ impl<F: Fn(&Panel)> Controller<F> {
             };
             if missing != self.panel.missing {
                 self.change(|p| p.missing = missing);
+            }
+            if missing == Missing::Pairing && since.elapsed() > PATIENCE && self.panel.notice.is_empty() {
+                self.change(|p| p.notice = PICK_ME.into());
             }
             if self.panel.state.playing && self.listening.note(&self.panel.state, now_ms())
                 && let Some(track) = self.panel.state.track.clone()
@@ -413,6 +427,7 @@ impl<F: Fn(&Panel)> Controller<F> {
         }
         // Before pairing, Soloist refuses these requests.
         if self.panel.state.logged_in && !was_logged_in {
+            self.panel.notice.clear();
             send_command(ws, json!({"command": "get_state"}))?;
             send_command(ws, json!({"command": "get_queue"}))?;
         }
@@ -470,6 +485,13 @@ impl<F: Fn(&Panel)> Controller<F> {
                 Some(uri) => self.play(ws, json!({"command": "play", "uri": uri}))?,
                 None => self.panel.notice =
                     "Link not recognized. Use a Spotify song, album or playlist link.".into(),
+            },
+            Request::PlayHere(uris) => if let Some((first, others)) = uris.split_first() {
+                self.play(ws, json!({"command": "play", "uri": first}))?;
+                for uri in others {
+                    send_command(ws, json!({"command": "add_to_queue", "uri": uri}))?;
+                }
+                send_command(ws, json!({"command": "get_queue"}))?;
             },
             // `talk` takes care of it, because the connection ends there.
             Request::Normalize(_) | Request::Equalizer(_) | Request::Restart => {}
@@ -694,7 +716,7 @@ mod tests {
     fn reconnects_after_a_drop() {
         let t = Harness::new("drop", 60_000);
         t.sim.drop_clients();
-        t.until("notice the drop", |p| p.notice.contains("dropped"));
+        t.until("notice the drop", |p| !p.connected && p.notice.is_empty());
         t.until("reconnect", |p| p.connected && p.notice.is_empty());
         t.ask(Request::Toggle);
         t.until("play again", |p| p.state.playing);
@@ -708,7 +730,7 @@ mod tests {
         *t.panel.lock().unwrap() = Panel::default();
         let logged_out = |p: &Panel| p.connected && !p.state.logged_in;
         t.open_app_until("connect without login", logged_out);
-        t.until("ask to be picked", |p| p.missing == Missing::Pairing);
+        t.until("ask to be picked", |p| p.missing == Missing::Pairing && p.notice == PICK_ME);
         t.sim.set_paired(true);
         t.until("read song and queue", |p| p.state.track.is_some() && p.state.queue.len() == 4);
         t.until("no error notice", |p| p.notice.is_empty() && p.missing == Missing::Nothing);
@@ -746,6 +768,15 @@ mod tests {
     }
 
     #[test]
+    fn plays_a_list_without_the_web_api() {
+        let t = Harness::new("here", 60_000);
+        t.until("read the queue", |p| p.state.queue.len() == 4);
+        t.ask(Request::PlayHere([3, 1, 2].map(|n| format!("spotify:track:simulated{n}")).into()));
+        t.until("play the first and queue the others", |p| p.state.playing && p.state.added == 2
+            && p.state.track.as_ref().is_some_and(|t| t.uri.ends_with('3')) && p.state.queue[0].uri.ends_with('1') && p.state.queue[1].uri.ends_with('2'));
+    }
+
+    #[test]
     fn adds_to_the_queue() {
         let t = Harness::new("queue", 60_000);
         t.until("read the queue", |p| p.state.queue.len() == 4);
@@ -780,7 +811,7 @@ mod tests {
     fn changing_the_normalization_connects_again() {
         let t = Harness::new("normalize", 60_000);
         t.ask(Request::Normalize(false));
-        t.until("say it restarts", |p| p.notice == "Restarting Soloist.");
+        t.until("restart without a notice", |p| !p.connected && p.notice.is_empty());
         t.until("connect again", |p| p.connected && p.state.track.is_some());
     }
 
@@ -796,7 +827,7 @@ mod tests {
         for gain in 1..=6 {
             t.ask(Request::Equalizer([gain; 6]));
         }
-        t.until("say it restarts", |p| p.notice == "Restarting Soloist.");
+        t.until("restart without a notice", |p| !p.connected && p.notice.is_empty());
         t.sim.start_over();
         t.until("play again", |p| p.state.playing && t.sim.playing());
         t.until("at the same place", |p| (30_000.0..40_000.0).contains(&p.state.position_ms(now_ms())));

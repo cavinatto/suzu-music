@@ -163,6 +163,8 @@ pub struct Api {
     access: Arc<Mutex<Access>>,
     /// Device picked by the person. `None` is this computer.
     target: Arc<Mutex<Option<String>>>,
+    /// What Spotify calls this computer, once it said so.
+    here: Arc<Mutex<Option<String>>>,
     /// Until when each part of the API asked to be left alone.
     resting: Arc<Mutex<HashMap<String, Instant>>>,
 }
@@ -266,7 +268,7 @@ impl Api {
         let access = Access { refresh, access: String::new(), expires: Instant::now() };
         Self {
             http: connection(), service: service.clone(), client_id: client_id.into(), store,
-            access: Arc::new(Mutex::new(access)), target: Arc::default(), resting: Arc::default(),
+            access: Arc::new(Mutex::new(access)), target: Arc::default(), here: Arc::default(), resting: Arc::default(),
         }
     }
 
@@ -311,20 +313,25 @@ impl Api {
     }
 
     fn request(&self, path: &str) -> Result<Value, ApiError> {
+        self.send("GET", path, &Value::Null)
+    }
+
+    fn send(&self, method: &str, path: &str, body: &Value) -> Result<Value, ApiError> {
         // Each part has its own limit, like "/artists" or "/me/top". Asking before the time only makes it worse.
         let part = path.split('?').next().unwrap_or_default().split('/').take(if path.starts_with("/me/") { 3 } else { 2 }).collect::<Vec<_>>().join("/");
+        let part = format!("{method} {part}");
         let left = self.resting.lock().unwrap().get(&part).and_then(|until| until.checked_duration_since(Instant::now()));
         if let Some(left) = left {
             return Err(ApiError::RateLimit { seconds: left.as_secs() + 1 });
         }
-        let result = self.send("GET", path, &Value::Null);
+        let result = self.send_now(method, path, body);
         if let Err(ApiError::RateLimit { seconds }) = result {
             self.resting.lock().unwrap().insert(part, Instant::now() + Duration::from_secs(seconds));
         }
         result
     }
 
-    fn send(&self, method: &str, path: &str, body: &Value) -> Result<Value, ApiError> {
+    fn send_now(&self, method: &str, path: &str, body: &Value) -> Result<Value, ApiError> {
         let body = if body.is_null() { String::new() } else { body.to_string() };
         let mut refused: Option<String> = None;
         loop {
@@ -454,14 +461,29 @@ impl Api {
         if let Some(id) = self.target.lock().unwrap().clone() {
             return Ok(id);
         }
-        self.devices()?.into_iter().find(|d| d.name == DEVICE_NAME).map(|d| d.id).ok_or(ApiError::DeviceMissing)
+        if let Some(id) = self.here.lock().unwrap().clone() {
+            return Ok(id);
+        }
+        let id = self.devices()?.into_iter().find(|d| d.name == DEVICE_NAME).map(|d| d.id).ok_or(ApiError::DeviceMissing)?;
+        *self.here.lock().unwrap() = Some(id.clone());
+        Ok(id)
+    }
+
+    /// Asks Spotify who this computer is only once, and again if it no longer knows that answer.
+    fn on_device(&self, f: impl Fn(&str) -> Result<Value, ApiError>) -> Result<(), ApiError> {
+        let known = self.target.lock().unwrap().is_none() && self.here.lock().unwrap().is_some();
+        let mut result = f(&self.device()?);
+        if known && result == Err(ApiError::Other("code 404".into())) {
+            *self.here.lock().unwrap() = None;
+            result = f(&self.device()?);
+        }
+        result.map(drop)
     }
 
     /// Moves the sound to another device, or back to this computer with `None`.
     pub fn transfer(&self, id: Option<&str>) -> Result<(), ApiError> {
         *self.target.lock().unwrap() = id.map(Into::into);
-        let device = self.device()?;
-        self.send("PUT", "/me/player", &json!({"device_ids": [device], "play": true})).map(drop)
+        self.on_device(|device| self.send("PUT", "/me/player", &json!({"device_ids": [device], "play": true})))
     }
 
     /// Goes back to playing on this computer, without telling Spotify.
@@ -600,8 +622,7 @@ impl Api {
     }
 
     fn play(&self, body: &Value) -> Result<(), ApiError> {
-        let device = self.device()?;
-        self.send("PUT", &format!("/me/player/play?device_id={device}"), body).map(drop)
+        self.on_device(|device| self.send("PUT", &format!("/me/player/play?device_id={device}"), body))
     }
 }
 
@@ -852,6 +873,13 @@ mod tests {
         api.play_context("spotify:playlist:p0", 7).unwrap();
         assert_eq!(fake.received_count("PUT /me/player/play?device_id=here"), 1);
         assert_eq!(fake.received_count(r#""offset":{"position":7}"#), 1);
+        api.play_context("spotify:playlist:p0", 8).unwrap();
+        assert_eq!(fake.received_count("/me/player/devices"), 1);
+        // Spotify forgot this device: looks for it again.
+        fake.respond(404, "", json!({}));
+        api.play_context("spotify:playlist:p0", 9).unwrap();
+        assert_eq!(fake.received_count("/me/player/devices"), 2);
+        fake.respond(404, "", json!({}));
         fake.respond(200, "", json!({"devices": []}));
         assert_eq!(api.play_context("spotify:playlist:p0", 7), Err(ApiError::DeviceMissing));
     }

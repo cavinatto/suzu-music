@@ -148,7 +148,7 @@ No server of its own, no ads, no tracking.
 
 ## Help
 
-- **"Spotify's limit was reached."** Spotify limits how much each developer account can ask. Wait the time shown.
+- **"Spotify's limit was reached."** Spotify limits how much each developer account can ask. Music keeps playing meanwhile. Wait the time shown.
   Music and stored playlists keep working.
 - **Suzu Music is not in the list of devices.** Allow Soloist if Windows asks about the network, and use the same
   network on both.

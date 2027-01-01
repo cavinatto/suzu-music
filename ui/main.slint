@@ -2676,7 +2676,7 @@ export component MainWindow inherits Window {
                 Text { text: "Settings"; color: Palette.text; font-size: 38px; font-weight: 800; }
                 SettingsGroup {
                     heading: "Spotify Soloist";
-                    Setting { label: "Status"; detail: ready ? "Ready on this computer." : "Not ready yet. The notice above says why."; }
+                    Setting { label: "Status"; detail: ready ? "Ready on this computer." : "Not ready yet."; }
                     if soloist-version != "": Setting { label: "Version"; detail: soloist-version; }
                     Setting {
                         label: "Key";

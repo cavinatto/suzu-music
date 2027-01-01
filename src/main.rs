@@ -159,6 +159,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     controller.normalize = settings.normalize;
     controller.equalizer = settings.sound();
     let worker = std::thread::spawn(move || controller.run());
+    // Weak for the library, so closing the window still ends the thread above.
+    let to_player = Arc::new(requests.clone());
 
     covers::start(window.as_weak(), if simulated { |_| true } else { |url| url.starts_with("https://") });
     let weak = window.as_weak();
@@ -195,6 +197,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         history_file,
         api: None,
         prefetch: true,
+        player: {
+            let (panel, to_player) = (panel.clone(), Arc::downgrade(&to_player));
+            Box::new(move |request| {
+                let able = { let p = panel.lock().unwrap(); p.connected && p.state.logged_in };
+                able && to_player.upgrade().is_some_and(|p| p.send(request).is_ok())
+            })
+        },
     };
     // Does not wait for this thread on close: it may be in the middle of a request.
     std::thread::spawn(move || controller.run());
@@ -477,7 +486,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = window.hide();
     // With nobody left to ask, the other thread saves the volume, closes Soloist and ends.
     drop(window);
-    drop(requests);
+    drop((requests, to_player));
     let _ = worker.join();
     Ok(())
 }
@@ -1269,12 +1278,10 @@ fn show_player(j: &MainWindow, (p, remote): &(Panel, String)) {
     j.set_duration(time(track.duration_ms));
     j.set_playing(e.playing);
     j.set_level(f32::from(e.volume) / 100.0);
-    j.set_notice(if p.missing == Missing::KeyRefused {
-        "Spotify refused the Soloist key. Go to Settings and pick Change key.".into()
-    } else if p.connected && !e.logged_in {
-        "Almost there: open Spotify on your phone or computer, on the same network, and pick \"Suzu Music\" in the device list.".into()
-    } else {
-        p.notice.as_str().into()
+    j.set_notice(match p.missing {
+        Missing::KeyRefused => "Spotify refused the Soloist key. Go to Settings and pick Change key.".into(),
+        Missing::Key => "Nothing plays without a Soloist key yet. Go to Settings and pick Change key.".into(),
+        _ => p.notice.as_str().into(),
     });
     j.set_shuffle(e.shuffle);
     j.set_quality(match e.quality.as_str() {
