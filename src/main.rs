@@ -651,14 +651,14 @@ fn wire_settings(
             let _ = requests.send(Request::Equalizer(fresh.sound()));
         }
         if fresh != *settings {
-            if let Err(e) = storage::save(&file, &fresh) {
-                j.set_toast(format!("Couldn't save the settings: {e}").into());
+            if storage::save(&file, &fresh).is_err() {
+                j.set_toast("Couldn't save the settings".into());
             }
             *settings = fresh;
         }
         if j.get_startup() != *starts {
-            if let Err(e) = startup::write(startup_name, j.get_startup(), &app) {
-                j.set_toast(format!("Windows refused the change: {e}").into());
+            if startup::write(startup_name, j.get_startup(), &app).is_err() {
+                j.set_toast("Windows refused the change".into());
             }
             *starts = startup::read(startup_name);
             j.set_startup(*starts);
@@ -1022,6 +1022,8 @@ struct LyricsOnScreen {
     /// `None` means nobody added the lyrics yet.
     known: HashMap<String, Option<Lyrics>>,
     translations: HashMap<String, Vec<String>>,
+    /// How many times the translation of the song on screen was asked again.
+    tries: usize,
     /// Songs whose translation is on its way.
     translating: HashSet<String>,
     /// The next song in the queue.
@@ -1086,6 +1088,7 @@ fn show_lyrics(j: &MainWindow, track: Option<&Track>) {
         }
         l.uri.clone_from(&track.uri);
         l.line = -1;
+        l.tries = 0;
         match l.known.get(&track.uri) {
             Some(Some(lyrics)) => {
                 set_lyrics(j, "", Some(lyrics));
@@ -1186,10 +1189,9 @@ fn ask_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen, uri: String) 
                 // Another language was picked meanwhile, so it asks for that one below.
                 _ if j.get_translate_to() != to => {}
                 Ok(found) if same => { l.translations.insert(uri.clone(), found); }
-                // Asks again the next time the song is opened.
                 Err(e) => {
                     if l.uri == uri {
-                        j.set_toast(e.into());
+                        translate_again(&j, l, e);
                     }
                     return;
                 }
@@ -1199,6 +1201,19 @@ fn ask_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen, uri: String) 
                 show_translation(&j, l);
             }
         }));
+    });
+}
+
+/// The translation failed, which rarely lasts: tries some more times while the song is on screen, and only then says so.
+fn translate_again(j: &MainWindow, on_screen: &mut LyricsOnScreen, problem: &str) {
+    let Some(wait) = [10, 20, 40].get(on_screen.tries) else {
+        on_screen.tries = 0;
+        return j.set_toast(problem.into());
+    };
+    on_screen.tries += 1;
+    let (weak, uri) = (j.as_weak(), on_screen.uri.clone());
+    Timer::single_shot(Duration::from_secs(*wait), move || if let Some(j) = weak.upgrade() {
+        LYRICS.with_borrow_mut(|l| if l.uri == uri { show_translation(&j, l) });
     });
 }
 

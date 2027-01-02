@@ -166,12 +166,10 @@ fn answer_for(method: &str, url: &Url, body: &[u8], device: &mut String) -> Valu
                 "lyricsfile": format!("lines:\n{}", all(&|at, line| format!("- text: {line:?}\n  start_ms: {at}\n  words:\n{}",
                     line.split_inclusive(' ').enumerate().map(|(k, w)| format!("  - text: {w:?}\n    start_ms: {}\n", at + k * 300)).collect::<String>())))})
         }
-        "/translate_a/single" => {
-            let lines = url::form_urlencoded::parse(body).next().map(|(_, q)| q.into_owned()).unwrap_or_default();
+        "/translate_a/t" => {
             let known = [("The bell rings by the water", "O sino toca perto da água"), ("밤이 천천히 내려와", "A noite cai lentamente"),
                 ("red after red", "vermelho após vermelho"), ("桜の下で待っている", "Esperando sob as cerejeiras")];
-            let translated = known.iter().fold(lines, |text, (from, to)| text.replace(from, to));
-            json!([[[translated, ""]], null, "xx"])
+            url::form_urlencoded::parse(body).map(|(_, lines)| json!([known.iter().fold(lines.into_owned(), |text, (from, to)| text.replace(from, to)), "xx"])).collect()
         }
         "/api/token" => json!({"access_token": "new", "refresh_token": "new", "expires_in": 3600}),
         "/me" => json!({"id": "me", "display_name": "Hana", "images": images(3)}),
