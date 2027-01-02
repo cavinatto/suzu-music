@@ -137,7 +137,7 @@ No server of its own, no ads, no tracking.
 - **What leaves it:** the app talks to Spotify, to [Better Lyrics](https://betterlyrics.org) and
   [LRCLIB](https://lrclib.net) for the lyrics (they get the song's name, artist, album and length), and to GitHub to
   look for new versions, which you can turn off. If you turn on **Translation**, Google Translate gets the lines of
-  the lyrics.
+  the lyrics, or Better Lyrics when Google can't answer.
 
 ## Help
 

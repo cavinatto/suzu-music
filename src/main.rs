@@ -1133,9 +1133,9 @@ fn show_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen) {
     if !on_screen.translating.insert(uri.clone()) {
         return;
     }
-    let (address, weak, to) = (on_screen.sources.google.clone(), j.as_weak(), j.get_translate_to());
+    let (sources, weak, to) = (on_screen.sources.clone(), j.as_weak(), j.get_translate_to());
     std::thread::spawn(move || {
-        let found = translate::find(&address, &file, &lines, translate::LANGUAGES[to as usize].0);
+        let found = translate::find(&sources, &file, &lines, translate::LANGUAGES[to as usize].0);
         let _ = weak.upgrade_in_event_loop(move |j| LYRICS.with_borrow_mut(|l| {
             l.translating.remove(&uri);
             let same = l.known.get(&uri).and_then(Option::as_ref).is_some_and(|now| now.lines == lines);

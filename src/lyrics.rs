@@ -23,17 +23,20 @@ pub struct Sources {
     pub better: String,
     /// Google Translate.
     pub google: String,
+    /// The translation of Better Lyrics, for when Google refuses.
+    pub translator: String,
     pub folder: PathBuf,
 }
 
 impl Sources {
     pub fn new(folder: PathBuf) -> Self {
-        Self { lrclib: "https://lrclib.net".into(), better: "https://api.betterlyrics.org".into(), google: "https://translate.googleapis.com".into(), folder }
+        Self { lrclib: "https://lrclib.net".into(), better: "https://api.betterlyrics.org".into(), google: "https://translate.googleapis.com".into(),
+            translator: "https://unison.betterlyrics.org".into(), folder }
     }
 
     pub fn simulated(port: u16, folder: PathBuf) -> Self {
         let here = format!("http://127.0.0.1:{port}");
-        Self { lrclib: here.clone(), better: here.clone(), google: here, folder }
+        Self { lrclib: here.clone(), better: here.clone(), google: here.clone(), translator: here, folder }
     }
 
     /// Where this song's lyrics stay.

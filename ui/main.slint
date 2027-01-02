@@ -2956,7 +2956,7 @@ export component MainWindow inherits Window {
                     }
                     Setting {
                         label: "Translate to";
-                        detail: "For the Translation button above the lyrics. Google Translate gets the lines.";
+                        detail: "For the Translation button above the lyrics. Google Translate or Better Lyrics gets the lines.";
                         TextButton { label: languages[translate-to]; tip: "Translate to: " + languages[translate-to]; clicked => { dialog = 8; } }
                     }
                 }
@@ -3128,7 +3128,7 @@ export component MainWindow inherits Window {
                             tint: Palette.text;
                             clicked => {
                                 translate = !translate;
-                                if translate { toast = "Google Translate gets the lines of the lyrics"; }
+                                if translate { toast = "Google Translate or Better Lyrics gets the lines of the lyrics"; }
                                 settings-changed();
                             }
                         }

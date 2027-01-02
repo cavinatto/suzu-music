@@ -1,15 +1,18 @@
-//! Lyrics in the language of Windows, or another one the person picks, from Google Translate and only once the person asks.
-//! The lines are all it gets. This is the address its own pages use, not the paid API: if it
-//! stops answering, the lyrics just stay as they were.
+//! Lyrics in the language of Windows, or another one the person picks, and only once the person asks.
+//! Google Translate goes first. This is the address its own pages use, not the paid API, and after
+//! some songs in a row it refuses for a while: then Better Lyrics translates. The lines are all they get.
 
 use std::{collections::{HashMap, HashSet}, fs, path::Path, sync::{LazyLock, Mutex}, time::{Duration, Instant}};
 
-use crate::{api, storage};
+use serde_json::json;
 
-/// Google refuses texts that are too long. Almost every song fits in one.
+use crate::{api, lyrics::Sources, storage};
+
+/// Google refuses texts that are too long, and Better Lyrics too many lines. Almost every song fits in one.
 const MAX_CHARS: usize = 4000;
+const MAX_LINES: usize = 200;
 
-/// Google said there were too many requests. Until then nothing is asked, so it lets go sooner.
+/// Google said there were too many requests. Until then it isn't asked, so it lets go sooner.
 static RESTING: Mutex<Option<Instant>> = Mutex::new(None);
 const REST: Duration = Duration::from_secs(15 * 60);
 
@@ -34,34 +37,30 @@ pub fn place(language: &str) -> usize {
 
 /// One translation for each line, empty where it would only repeat it. Each line is asked once and
 /// stays in `file`. The error is for the person to read. Slow: not for the window's own thread.
-pub fn find(address: &str, file: &Path, lines: &[String], language: &str) -> Result<Vec<String>, &'static str> {
+pub fn find(sources: &Sources, file: &Path, lines: &[String], language: &str) -> Result<Vec<String>, &'static str> {
     let to = if language.is_empty() { &LANGUAGE } else { language };
-    translate(address, &file.with_extension(format!("{to}.json")), lines, to, &RESTING).map_err(|e| match e {
-        api::ApiError::RateLimit { .. } => "Google Translate asked for a pause. Try again in some minutes",
-        api::ApiError::Offline => "Couldn't reach Google Translate. Check the internet",
+    translate(sources, &file.with_extension(format!("{to}.json")), lines, to, &RESTING).map_err(|e| match e {
+        api::ApiError::Offline => "Couldn't reach the translation. Check the internet",
         _ => "Couldn't translate these lyrics right now",
     })
 }
 
-fn translate(address: &str, file: &Path, lines: &[String], to: &str, resting: &Mutex<Option<Instant>>) -> Result<Vec<String>, api::ApiError> {
+fn translate(sources: &Sources, file: &Path, lines: &[String], to: &str, resting: &Mutex<Option<Instant>>) -> Result<Vec<String>, api::ApiError> {
     let mut known: HashMap<String, String> = fs::read(file).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default();
     let mut seen = HashSet::new();
     let mut missing: Vec<&str> = lines.iter().map(|l| l.trim())
         .filter(|l| l.chars().any(char::is_alphabetic) && !known.contains_key(*l) && seen.insert(*l)).collect();
     if !missing.is_empty() {
-        if resting.lock().unwrap().is_some_and(|until| until > Instant::now()) {
-            return Err(api::ApiError::RateLimit { seconds: REST.as_secs() });
-        }
         let mut problem = None;
-        // Google takes each request for one language: Korean sent along with Japanese comes back as nonsense.
+        // Each request is taken for one language: Korean sent along with Japanese comes back as nonsense.
         missing.sort_by_key(|l| writing(l));
         'asking: for group in missing.chunk_by(|a, b| writing(a) == writing(b)) {
             let mut rest = group;
             while !rest.is_empty() {
                 let mut chars = 0;
-                let fit = rest.iter().take_while(|l| { chars += l.chars().count() + 1; chars <= MAX_CHARS }).count().max(1);
+                let fit = rest.iter().take_while(|l| { chars += l.chars().count() + 1; chars <= MAX_CHARS }).count().clamp(1, MAX_LINES);
                 let (now, later) = rest.split_at(fit);
-                match ask(address, now, to) {
+                match ask(sources, now, to, resting) {
                     Ok(texts) => known.extend(now.iter().map(|l| l.to_string()).zip(texts)),
                     // What already came is kept, and only the rest is asked next time.
                     Err(e) => { problem = Some(e); break 'asking }
@@ -74,9 +73,6 @@ fn translate(address: &str, file: &Path, lines: &[String], to: &str, resting: &M
             let _ = file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| storage::save(file, &known));
         }
         if let Some(problem) = problem {
-            if matches!(problem, api::ApiError::RateLimit { .. }) {
-                *resting.lock().unwrap() = Some(Instant::now() + REST);
-            }
             return Err(problem);
         }
     }
@@ -97,7 +93,51 @@ fn writing(line: &str) -> u8 {
     }
 }
 
-fn ask(address: &str, lines: &[&str], to: &str) -> Result<Vec<String>, api::ApiError> {
+/// Google, or Better Lyrics when Google can't.
+fn ask(sources: &Sources, lines: &[&str], to: &str, resting: &Mutex<Option<Instant>>) -> Result<Vec<String>, api::ApiError> {
+    let rests = resting.lock().unwrap().is_some_and(|until| until > Instant::now());
+    let google = if rests { None } else { Some(ask_google(&sources.google, lines, to)) };
+    if let Some(Err(api::ApiError::RateLimit { .. })) = google {
+        *resting.lock().unwrap() = Some(Instant::now() + REST);
+    }
+    let translated = match google {
+        Some(Ok(texts)) => texts,
+        _ => through_english(&sources.translator, lines, to)?,
+    };
+    Ok(translated.into_iter().zip(lines).map(|(new, old)| if new.to_lowercase() == old.to_lowercase() { String::new() } else { new }).collect())
+}
+
+/// Better Lyrics only translates from English or into it, so the other pairs go through it.
+fn through_english(address: &str, lines: &[&str], to: &str) -> Result<Vec<String>, api::ApiError> {
+    let guess = match writing(lines[0]) { 0 => "ko", 1 => "ja", _ => "en" };
+    let (from, english) = ask_better(address, lines, guess, "en")?;
+    if to == "en" {
+        return Ok(english);
+    }
+    if from.split('-').next() == to.split('-').next() {
+        return Ok(vec![String::new(); lines.len()]);
+    }
+    let english: Vec<_> = english.iter().map(String::as_str).collect();
+    ask_better(address, &english, "en", to).map(|(_, translated)| translated)
+}
+
+/// The language the lines were in, and the lines in the other one. `guess` is for when it can't tell.
+fn ask_better(address: &str, lines: &[&str], guess: &str, to: &str) -> Result<(String, Vec<String>), api::ApiError> {
+    let response = api::connection().post(format!("{address}/translate"))
+        .header("User-Agent", concat!("SuzuMusic/", env!("CARGO_PKG_VERSION"))).header("Content-Type", "application/json")
+        .send(json!({"lines": lines, "from": guess, "to": to}).to_string()).map_err(api::network_error)?;
+    if response.status() != 200 {
+        return Err(api::ApiError::Other(format!("the translation answered with code {}", response.status().as_u16())));
+    }
+    let v = api::read_json(response)?;
+    let answers = v["lines"].as_array().filter(|a| a.len() == lines.len())
+        .ok_or_else(|| api::ApiError::Other("the translation came with other lines".into()))?;
+    // A line with no translation is already in that language.
+    let texts = answers.iter().zip(lines).map(|(a, line)| a["translation"].as_str().unwrap_or(line).trim().replace('\n', " ")).collect();
+    Ok((v["detectedLang"].as_str().unwrap_or_default().into(), texts))
+}
+
+fn ask_google(address: &str, lines: &[&str], to: &str) -> Result<Vec<String>, api::ApiError> {
     let response = api::connection().post(format!("{address}/translate_a/single"))
         .header("User-Agent", concat!("SuzuMusic/", env!("CARGO_PKG_VERSION")))
         .query_pairs([("client", "gtx"), ("sl", "auto"), ("tl", to), ("dt", "t")])
@@ -119,7 +159,7 @@ fn ask(address: &str, lines: &[&str], to: &str) -> Result<Vec<String>, api::ApiE
     if translated.len() != lines.len() {
         return Err(api::ApiError::Other("the translation came with other lines".into()));
     }
-    Ok(translated.iter().zip(lines).map(|(new, old)| if new.to_lowercase() == old.to_lowercase() { String::new() } else { (*new).into() }).collect())
+    Ok(translated.into_iter().map(String::from).collect())
 }
 
 /// "pt-BR" is "pt" there, and Chinese goes by its writing.
@@ -151,19 +191,17 @@ fn windows_language() -> String { String::new() }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
     use crate::simulator::web::FakeApi;
 
-    fn translate(address: &str, file: &Path, lines: &[String], to: &str) -> Result<Vec<String>, api::ApiError> {
-        super::translate(address, file, lines, to, &Mutex::new(None))
+    fn translate(sources: &Sources, file: &Path, lines: &[String], to: &str) -> Result<Vec<String>, api::ApiError> {
+        super::translate(sources, file, lines, to, &Mutex::new(None))
     }
 
     #[test]
     fn asks_each_line_once_and_keeps_it() {
         let fake = FakeApi::open(0, None);
-        let address = format!("http://127.0.0.1:{}", fake.port);
+        let address = Sources::simulated(fake.port, std::path::PathBuf::new());
         let folder = std::env::temp_dir().join(format!("suzu-translate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         let file = folder.join("one.pt.json");
@@ -183,22 +221,45 @@ mod tests {
         fake.respond(200, "", json!([[["oi", "oi, tudo"]], null, "pt"]));
         assert_eq!(translate(&address, &folder.join("two"), &lines(&["oi, tudo"]), "pt").unwrap(), [""]);
         fake.respond(200, "", json!([[["a\nb\nc", "x\ny"]], null, "en"]));
+        fake.respond(502, "", json!({}));
         assert!(translate(&address, &folder.join("three"), &lines(&["x", "y"]), "pt").is_err());
         assert!(!folder.join("three").exists());
 
-        // Too many requests: keeps what came, and asks nothing more for a while.
+        // Too many requests, and the other one is out too: keeps what came, and leaves Google alone for a while.
         let busy = Mutex::new(None);
         let mixed = lines(&["밤", "rain"]);
         fake.respond(200, "", json!([[["noite", "밤"]], null, "ko"]));
         fake.respond(429, "", json!({}));
+        fake.respond(502, "", json!({}));
         assert!(super::translate(&address, &folder.join("busy"), &mixed, "pt", &busy).is_err());
         let asked = fake.received_count("/translate_a");
+        fake.respond(502, "", json!({}));
         assert!(super::translate(&address, &folder.join("busy"), &mixed, "pt", &busy).is_err());
         assert_eq!(super::translate(&address, &folder.join("busy"), &lines(&["밤"]), "pt", &busy).unwrap(), ["noite"]);
         assert_eq!(fake.received_count("/translate_a"), asked);
         *busy.lock().unwrap() = Some(Instant::now());
         fake.respond(200, "", json!([[["chuva", "rain"]], null, "en"]));
         assert_eq!(super::translate(&address, &folder.join("busy"), &mixed, "pt", &busy).unwrap(), ["noite", "chuva"]);
+
+        // Google refuses, and the same song comes from Better Lyrics, through English. The next one goes straight there.
+        let better = |from: &str, text: Option<&str>| json!({"detectedLang": from, "lines": [{"translation": text, "needsTranslation": text.is_some()}]});
+        let busy = Mutex::new(None);
+        fake.respond(429, "", json!({}));
+        fake.respond(200, "", better("ko", Some("night")));
+        fake.respond(200, "", better("en", Some("noite")));
+        assert_eq!(super::translate(&address, &folder.join("refused"), &lines(&["밤"]), "pt", &busy).unwrap(), ["noite"]);
+        assert_eq!(fake.received_count(r#"{"from":"ko","lines":["밤"],"to":"en"}"#), 1);
+        assert_eq!(fake.received_count(r#"{"from":"en","lines":["night"],"to":"pt"}"#), 1);
+        let asked = fake.received_count("/translate_a");
+        fake.respond(200, "", better("en", None));
+        fake.respond(200, "", better("en", Some("chuva")));
+        assert_eq!(super::translate(&address, &folder.join("next"), &lines(&["rain"]), "pt", &busy).unwrap(), ["chuva"]);
+        fake.respond(200, "", better("ko", Some("night")));
+        assert_eq!(super::translate(&address, &folder.join("english"), &lines(&["밤"]), "en", &busy).unwrap(), ["night"]);
+        // Already in that language.
+        fake.respond(200, "", better("ko", Some("night")));
+        assert_eq!(super::translate(&address, &folder.join("korean"), &lines(&["밤"]), "ko", &busy).unwrap(), [""]);
+        assert_eq!(fake.received_count("/translate_a"), asked);
 
         // Each writing goes on its own, and comes back to its own line.
         fake.respond(200, "", json!([[["noite", "밤"]], null, "ko"]));
@@ -219,9 +280,20 @@ mod tests {
     #[test]
     #[ignore = "asks Google for real"]
     fn google_still_answers() {
-        let file = std::env::temp_dir().join(format!("suzu-google-{}.json", std::process::id()));
+        still_answers("google", &Mutex::new(None));
+    }
+
+    #[test]
+    #[ignore = "asks Better Lyrics for real"]
+    fn better_lyrics_still_answers() {
+        still_answers("better", &Mutex::new(Some(Instant::now() + REST)));
+    }
+
+    fn still_answers(name: &str, resting: &Mutex<Option<Instant>>) {
+        let file = std::env::temp_dir().join(format!("suzu-{name}-{}.json", std::process::id()));
+        let sources = Sources::new(std::path::PathBuf::new());
         let lines = ["밤이 천천히 내려와", "Hold me close tonight", "", "밤이 천천히 내려와", "桜の下で待っている"].map(String::from);
-        let found = translate("https://translate.googleapis.com", &file, &lines, "pt").unwrap();
+        let found = super::translate(&sources, &file, &lines, "pt", resting).unwrap();
         println!("{found:?}");
         assert!(found[0].contains("noite") && found[1].contains("noite") && found[2].is_empty() && found[3] == found[0] && found[4].contains("cerejeira"));
         fs::remove_file(file).unwrap();
