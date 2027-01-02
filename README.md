@@ -10,7 +10,7 @@ Did Windows warn you? **[Here is why](#install)** · **[Website](https://cavinat
 
 <img src="images/hero.png" width="100%" alt="NewJeans' artist page in Suzu Music, with Ditto in the player and its lyrics beside it, in Korean and in Latin letters">
 
-<p><img src="images/captions.png" width="100%" alt="Lyrics that light up word by word; a flower a month, opened by your music; and light on purpose, one 24 MB file with no browser inside"></p>
+<p><img src="images/captions.png" width="100%" alt="Lyrics that light up word by word; a flower a month, opened by your music; and light on purpose, one 25 MB file with no browser inside"></p>
 
 **[Why Suzu](#why-suzu)** · **[Install](#install)** · **[Light](#light-on-purpose)** · **[Privacy](#privacy)** · **[Help](#help)** · **[Under the hood](#under-the-hood)**
 
@@ -22,11 +22,13 @@ A small, native Windows app for your Spotify Premium. *Suzu* is the small round 
 flower is the higanbana, the red spider lily.
 
 <details>
-<summary><b>Lyrics</b>: word by word, beside the page or in full screen</summary>
+<summary><b>Lyrics</b>: word by word, and in your language</summary>
 <br>
 
-Each word lights up as it is sung, when somebody has timed the song. The others go line by line. Scroll by hand, or
-click a line to jump to it.
+Each word lights up as it is sung, when somebody has timed the song. The others go line by line. Read them beside the
+page or in full screen, scroll by hand, or click a line to jump to it.
+
+Press **Translation** to read them in the language of your Windows, or in another one you pick in Settings.
 
 Korean, Japanese and other alphabets can show each line in Latin letters too. If your headphones are late, move the
 timing up to 3 seconds in Settings.
@@ -95,6 +97,8 @@ keyboard. The equalizer is the one inside Soloist, Spotify's own player.
 2. The installer also downloads Soloist, Spotify's own player, straight from Spotify. Then three short steps connect
    your account. The app opens each page and notices what you copy.
 
+From version 0.4.0 on, the app installs the next ones with one click.
+
 <details>
 <summary><b>The three steps</b></summary>
 <br>
@@ -111,7 +115,8 @@ keyboard. The equalizer is the one inside Soloist, Spotify's own player.
 
 > [!NOTE]
 > The file is not signed, so Windows may say it does not know the app. If you want to go on, choose **More info** and
-> then **Run anyway**. Each release shows the SHA-256 of its file, and the code is all here.
+> then **Run anyway**. Each release shows the SHA-256 of its file, under **Check the file**, and
+> the code is all here.
 
 > [!WARNING]
 > Suzu Music is an independent project. Spotify has not reviewed or approved it, and can cut its access. You use it
@@ -182,7 +187,7 @@ the 90 days of each version are over.
 | `src/lyrics.rs`, `src/romanize.rs`, `src/translate.rs` | Lyrics, in Latin letters and translated |
 | `src/covers.rs`, `src/shelves.rs`, `src/garden.rs` | Covers, the home page and the garden |
 | `src/media.rs`, `src/taskbar.rs` | Media keys and the taskbar buttons |
-| `src/installer.rs`, `src/update.rs` | Installer and notice of new versions |
+| `src/installer.rs`, `src/update.rs` | Installer and updates |
 | `examples/simulator` | A pretend Soloist and Web API, also used by the tests |
 
 </details>
