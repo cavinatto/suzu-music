@@ -617,7 +617,6 @@ fn wire_settings(
     window.set_check_updates(settings.check_updates);
     window.set_setup_done(settings.setup_done);
     window.set_romanize(settings.romanize);
-    window.set_translate(settings.translate);
     window.set_languages(ModelRc::new(VecModel::from_iter(translate::LANGUAGES.map(|(_, name)| name.into()))));
     window.set_translate_to(translate::place(&settings.translate_to) as i32);
     window.set_always_animate(settings.always_animate);
@@ -639,7 +638,10 @@ fn wire_settings(
         }
         apply_zoom(&j);
         if fresh.translate_to != settings.translate_to {
-            LYRICS.with_borrow_mut(|l| l.translations.clear());
+            LYRICS.with_borrow_mut(|l| {
+                l.translations.clear();
+                l.prepared.clear();
+            });
             j.set_translations(ModelRc::default());
         }
         if fresh.translate && (!settings.translate || fresh.translate_to != settings.translate_to) {
@@ -1022,11 +1024,20 @@ struct LyricsOnScreen {
     translations: HashMap<String, Vec<String>>,
     /// Songs whose translation is on its way.
     translating: HashSet<String>,
+    /// The next song in the queue.
+    next: Option<Track>,
+    /// The last one whose lyrics were asked for before it played.
+    prepared: String,
 }
 
 impl LyricsOnScreen {
     fn shown(&self) -> Option<&Lyrics> {
         self.known.get(&self.uri)?.as_ref()
+    }
+
+    /// Nothing else has to be asked about the song on screen.
+    fn done(&self) -> bool {
+        self.known.get(&self.uri).is_some_and(|l| l.as_ref().is_none_or(|l| l.lines.is_empty() || self.translations.contains_key(&self.uri)))
     }
 }
 
@@ -1126,9 +1137,41 @@ fn show_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen) {
     if let Some(translation) = on_screen.translations.get(&uri) {
         // Nothing to translate, so the lyrics stay as they are.
         let any = translation.iter().any(|line| !line.is_empty());
-        return j.set_translations(lines_model(if any { translation } else { &[] }));
+        j.set_translations(lines_model(if any { translation } else { &[] }));
+        return prepare_next(j, on_screen);
     }
-    let Some(lines) = on_screen.shown().map(|l| l.lines.clone()).filter(|l| !l.is_empty()) else { return };
+    ask_translation(j, on_screen, uri);
+}
+
+/// Leaves the next song translated before it plays. Only with the translation on, and after the song on screen.
+fn prepare_next(j: &MainWindow, on_screen: &mut LyricsOnScreen) {
+    let Some(track) = on_screen.next.clone().filter(|t| t.uri != on_screen.prepared) else { return };
+    if !j.get_translate() || !j.get_lyrics_shown() || !on_screen.done() {
+        return;
+    }
+    on_screen.prepared.clone_from(&track.uri);
+    if on_screen.known.contains_key(&track.uri) {
+        return ask_translation(j, on_screen, track.uri);
+    }
+    let (sources, weak) = (on_screen.sources.clone(), j.as_weak());
+    std::thread::spawn(move || {
+        // If it fails, it is asked again when the song plays.
+        let Ok(found) = lyrics::find(&sources, &track, |_| {}) else { return };
+        let _ = weak.upgrade_in_event_loop(move |j| LYRICS.with_borrow_mut(|l| {
+            // It may have started meanwhile, and then it asks for its own.
+            if l.uri != track.uri {
+                l.known.insert(track.uri.clone(), found);
+                ask_translation(&j, l, track.uri);
+            }
+        }));
+    });
+}
+
+fn ask_translation(j: &MainWindow, on_screen: &mut LyricsOnScreen, uri: String) {
+    if on_screen.translations.contains_key(&uri) {
+        return;
+    }
+    let Some(lines) = on_screen.known.get(&uri).and_then(Option::as_ref).map(|l| l.lines.clone()).filter(|l| !l.is_empty()) else { return };
     let Some(file) = on_screen.sources.file(&uri).filter(|_| j.get_translate()) else { return };
     if !on_screen.translating.insert(uri.clone()) {
         return;
@@ -1394,6 +1437,10 @@ fn show_player(j: &MainWindow, (p, remote): &(Panel, String)) {
     if j.get_lyrics_shown() {
         show_lyrics(j, e.track.as_ref());
     }
+    LYRICS.with_borrow_mut(|l| {
+        l.next = e.queue.first().cloned();
+        prepare_next(j, l);
+    });
     j.set_remote(remote.as_str().into());
     let track = e.track.clone().unwrap_or_default();
     j.set_ready(p.connected && e.logged_in);

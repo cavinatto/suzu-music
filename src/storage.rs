@@ -22,7 +22,8 @@ pub struct Settings {
     pub zoom: i32,
     /// Lyrics in other alphabets also come in Latin letters.
     pub romanize: bool,
-    /// Lyrics also come in another language.
+    /// Lyrics also come in another language. Not stored, so the app always opens with the original.
+    #[serde(skip)]
     pub translate: bool,
     /// Which one, or empty for the one of Windows.
     pub translate_to: String,
@@ -89,6 +90,11 @@ mod tests {
         let picked = Settings { normalize: Some(false), check_updates: false, ..Settings::default() };
         save(&file, &picked).unwrap();
         assert_eq!(read_settings(&file), picked);
+        // The translation is only for while the app is open, and its language stays.
+        save(&file, &Settings { translate: true, translate_to: "ja".into(), ..Settings::default() }).unwrap();
+        assert_eq!(read_settings(&file), Settings { translate_to: "ja".into(), ..Settings::default() });
+        fs::write(&file, r#"{"translate":true}"#).unwrap();
+        assert!(!read_settings(&file).translate);
     }
 
     #[test]
